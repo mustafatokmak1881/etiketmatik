@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emit, listen } from "@tauri-apps/api/event";
+import JsBarcode from "jsbarcode";
 
 interface ChangeItem {
   barcode: string;
@@ -26,6 +27,34 @@ interface CompareResult {
   total_changed: number;
   total_new: number;
   message: string;
+}
+
+
+/* Barkod bileşeni – taranabilir CODE128 */
+function LabelBarcode({ value }: { value: string }) {
+  const ref = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    if (!ref.current || !value.trim()) return;
+    try {
+      JsBarcode(ref.current, value.trim(), {
+        format: "CODE128",
+        width: 1.4,
+        height: 40,
+        displayValue: true,
+        fontSize: 12,
+        textMargin: 2,
+        margin: 0,
+        background: "#ffffff",
+        lineColor: "#000000",
+      });
+    } catch {
+      /* geçersiz barkod */
+    }
+  }, [value]);
+
+  if (!value.trim()) return null;
+  return <svg ref={ref} className="label-barcode-svg" />;
 }
 
 /* ============================================================
@@ -122,10 +151,13 @@ function PrintWindow() {
             <div key={`${item.barcode}-${idx}`} className="price-label">
               <div className="label-top">
                 <span className="label-urun-no">No: {urunNo}</span>
-                <span className="label-barcode">{item.barcode}</span>
               </div>
 
               <div className="label-name">{item.name}</div>
+
+              <div className="label-barcode-wrap">
+                <LabelBarcode value={item.barcode} />
+              </div>
 
               <div className="label-price">
                 {item.new_price.toFixed(2)}
