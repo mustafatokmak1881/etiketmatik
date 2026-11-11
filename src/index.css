@@ -36,3 +36,37 @@ body {
   color: #1d4ed8;
   border: 1px solid #bfdbfe;
 }
+
+/* ---- Print window receipt ---- */
+.receipt-paper {
+  width: 100%;
+  max-width: 320px;
+  font-family: "Courier New", Courier, monospace;
+  color: #111;
+  background: #fff;
+}
+
+/* Yazdırırken sadece fişi göster, kontrol barını gizle */
+@media print {
+  body {
+    margin: 0;
+    padding: 0;
+    background: white;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .receipt-paper {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  @page {
+    margin: 8mm 6mm;
+    size: auto;
+  }
+}
