@@ -1,18 +1,24 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "etiketmatik",
+  "productName": "EtiketAsistan",
   "version": "0.1.0",
-  "identifier": "Mustafa Tokmak",
+  "identifier": "com.etiketasistan.app",
   "build": {
-    "frontendDist": "../src"
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
   },
   "app": {
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "etiketmatik",
-        "width": 800,
-        "height": 600
+        "title": "EtiketAsistan",
+        "width": 1100,
+        "height": 720,
+        "resizable": true,
+        "minWidth": 900,
+        "minHeight": 600
       }
     ],
     "security": {
@@ -29,5 +35,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "dialog": {},
+    "fs": {
+      "scope": ["**"]
+    }
   }
 }
