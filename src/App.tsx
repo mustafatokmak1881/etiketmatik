@@ -29,7 +29,8 @@ interface CompareResult {
 }
 
 /* ============================================================
-   PRINT WINDOW – HTML fiş önizleme + window.print()
+   PRINT WINDOW – gerçek etiket boyutu (HTML + CSS)
+   Standart: ~70x40 mm (80mm termal kağıda uygun)
    ============================================================ */
 function PrintWindow() {
   const [items, setItems] = useState<ChangeItem[]>([]);
@@ -39,7 +40,6 @@ function PrintWindow() {
     let unlisten: (() => void) | undefined;
 
     (async () => {
-      // Önce localStorage'dan dene (daha güvenilir)
       try {
         const raw = localStorage.getItem("etiketasistan-print-items");
         if (raw) {
@@ -53,7 +53,6 @@ function PrintWindow() {
         /* ignore */
       }
 
-      // Event ile de dinle (güncelleme için)
       unlisten = await listen<ChangeItem[]>("print-items", (event) => {
         setItems(event.payload);
         setReady(true);
@@ -83,29 +82,20 @@ function PrintWindow() {
     await getCurrentWindow().close();
   };
 
-  const now = new Date();
-  const tarih = now.toLocaleString("tr-TR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
   if (!ready) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white text-surface-700 text-sm">
-        Fiş yükleniyor...
+        Etiketler yükleniyor...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
-      {/* Ekranda görünen kontrol barı – yazdırmada gizlenir */}
-      <div className="no-print sticky top-0 z-10 bg-surface-100 border-b border-surface-200 px-4 py-2 flex items-center justify-between gap-2">
+    <div className="min-h-screen bg-surface-100 flex flex-col">
+      {/* Kontrol barı – yazdırmada gizlenir */}
+      <div className="no-print sticky top-0 z-10 bg-white border-b border-surface-200 px-4 py-2 flex items-center justify-between gap-2 shadow-sm">
         <span className="text-sm font-medium text-surface-800">
-          Fiş Önizleme · {items.length} kalem
+          Etiket Önizleme · {items.length} adet · ~70×40 mm
         </span>
         <div className="flex gap-2">
           <button
@@ -123,61 +113,55 @@ function PrintWindow() {
         </div>
       </div>
 
-      {/* Fiş içeriği – hem ekranda hem yazıcıda görünür */}
-      <div className="receipt-paper mx-auto my-4 px-3 py-2">
-        <div className="text-center mb-2">
-          <div className="text-base font-bold tracking-wide">ETİKET ASİSTAN</div>
-          <div className="text-xs text-surface-700">Fiyat Değişim ve Güncelleme Fişi</div>
-        </div>
-
-        <div className="border-t border-dashed border-surface-400 my-2" />
-
-        <div className="text-xs space-y-0.5 mb-2">
-          <div>Tarih: {tarih}</div>
-          <div>Toplam Kalem: {items.length}</div>
-        </div>
-
-        <div className="border-t border-dashed border-surface-400 my-2" />
-
+      {/* Etiket listesi */}
+      <div className="labels-sheet flex-1 p-3 flex flex-col items-center gap-3">
         {items.map((item, idx) => {
-          const statusLabel =
+          const statusShort =
             item.status === "Zamlı"
-              ? "[ZAM]"
+              ? "ZAM"
               : item.status === "İndirim"
-              ? "[İNDİRİM]"
+              ? "İNDİRİM"
               : item.status === "Yeni Ürün"
-              ? "[YENİ]"
-              : "[DEĞ]";
+              ? "YENİ"
+              : "";
 
-          let priceLine = "";
-          if (item.old_price != null) {
-            const diff = item.new_price - item.old_price;
-            const pct = item.old_price !== 0 ? (diff / item.old_price) * 100 : 0;
-            priceLine = `Eski: ${item.old_price.toFixed(2)}  Yeni: ${item.new_price.toFixed(2)}  (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`;
-          } else {
-            priceLine = `Yeni Fiyat: ${item.new_price.toFixed(2)} TL`;
+          let pctText = "";
+          if (item.old_price != null && item.old_price !== 0) {
+            const pct = ((item.new_price - item.old_price) / item.old_price) * 100;
+            pctText = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
           }
 
-          const name =
-            item.name.length > 32 ? item.name.slice(0, 30) + ".." : item.name;
-
           return (
-            <div key={`${item.barcode}-${idx}`} className="mb-2 text-xs leading-snug">
-              <div className="font-semibold">
-                {idx + 1}. {statusLabel}
+            <div key={`${item.barcode}-${idx}`} className="price-label">
+              {/* Üst satır: durum + barkod */}
+              <div className="label-top">
+                {statusShort ? (
+                  <span className="label-status">{statusShort}</span>
+                ) : (
+                  <span />
+                )}
+                <span className="label-barcode">{item.barcode}</span>
               </div>
-              <div>{name}</div>
-              <div className="font-mono text-[11px]">Barkod: {item.barcode}</div>
-              <div>{priceLine}</div>
-              <div className="border-t border-dashed border-surface-300 mt-1.5" />
+
+              {/* Ürün adı */}
+              <div className="label-name">{item.name}</div>
+
+              {/* Büyük fiyat */}
+              <div className="label-price">
+                {item.new_price.toFixed(2)}
+                <span className="label-currency"> TL</span>
+              </div>
+
+              {/* Eski fiyat (varsa) */}
+              {item.old_price != null && (
+                <div className="label-old">
+                  Eski: {item.old_price.toFixed(2)} TL
+                  {pctText && <span className="label-pct"> ({pctText})</span>}
+                </div>
+              )}
             </div>
           );
         })}
-
-        <div className="text-center mt-3 text-xs">
-          <div>Kontrol edip güncelleyin</div>
-          <div className="font-medium mt-0.5">EtiketAsistan</div>
-        </div>
       </div>
     </div>
   );
@@ -274,7 +258,6 @@ function MainWindow() {
     }
 
     try {
-      // Veriyi localStorage'a koy (print penceresi okusun)
       localStorage.setItem(
         "etiketasistan-print-items",
         JSON.stringify(selected)
@@ -287,14 +270,13 @@ function MainWindow() {
         return;
       }
 
-      // Ayrı, görünür print penceresi (Electron BrowserWindow gibi)
       const printWin = new WebviewWindow("print", {
         url: "/",
-        title: "Fiş Önizleme – EtiketAsistan",
-        width: 420,
-        height: 720,
-        minWidth: 360,
-        minHeight: 500,
+        title: "Etiket Önizleme – EtiketAsistan",
+        width: 400,
+        height: 700,
+        minWidth: 340,
+        minHeight: 480,
         resizable: true,
         center: true,
         visible: true,
@@ -303,7 +285,6 @@ function MainWindow() {
       });
 
       printWin.once("tauri://created", async () => {
-        // Event ile de gönder (localStorage zaten yazıldı)
         setTimeout(async () => {
           await emit("print-items", selected);
         }, 300);
@@ -339,7 +320,7 @@ function MainWindow() {
             EtiketAsistan
           </h1>
           <p className="text-xs text-surface-700">
-            Fiyat karşılaştırma & termal fiş yazdırma
+            Fiyat karşılaştırma & etiket yazdırma
           </p>
         </div>
         <div className="text-right text-sm">
@@ -368,7 +349,7 @@ function MainWindow() {
           disabled={loading || selectedCount === 0}
           className="px-3 py-1.5 bg-emerald-600 text-white text-sm rounded hover:bg-emerald-700 disabled:opacity-50"
         >
-          Değişenleri Yazdır ({selectedCount})
+          Etiket Yazdır ({selectedCount})
         </button>
         <button
           onClick={handleClearDb}
@@ -407,7 +388,7 @@ function MainWindow() {
               <li>Önce mevcut (eski) fiyat listenizi Excel olarak yükleyin.</li>
               <li>Sonra tedarikçinin yeni sirkü Excel&apos;ini yükleyin.</li>
               <li>Değişen ve yeni ürünler tabloda listelenir.</li>
-              <li>İstemediğiniz satırların işaretini kaldırıp yazdırın.</li>
+              <li>İstemediğiniz satırların işaretini kaldırıp etiket yazdırın.</li>
             </ol>
           </div>
         )}
@@ -499,7 +480,7 @@ function MainWindow() {
       </main>
 
       <footer className="border-t border-surface-200 bg-white px-5 py-2 text-xs text-surface-700 flex justify-between">
-        <span>HTML fiş önizleme · Sistem yazdırma · Yerel SQLite</span>
+        <span>HTML etiket · ~70×40 mm · Sistem yazdırma · Yerel SQLite</span>
         <span>v0.1.0</span>
       </footer>
     </div>
@@ -507,7 +488,7 @@ function MainWindow() {
 }
 
 /* ============================================================
-   ROOT – pencere etiketine göre yönlendir
+   ROOT
    ============================================================ */
 function App() {
   const [label, setLabel] = useState<string | null>(null);
@@ -517,7 +498,7 @@ function App() {
   }, []);
 
   if (label === null) {
-    return null; // kısa bir an
+    return null;
   }
 
   if (label === "print") {
