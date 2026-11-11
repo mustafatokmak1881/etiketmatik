@@ -216,6 +216,10 @@ function MainWindow() {
   const [showSettings, setShowSettings] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
 
   const refreshStats = useCallback(async () => {
     try {
@@ -278,10 +282,10 @@ function MainWindow() {
       if (!selected || Array.isArray(selected)) return;
 
       setLoading(true);
-      // Ekrandaki ayarlar birebir kullanılır ve SQLite'a da yazılır
+      // En güncel ayarları kullan
       const res = await invoke<LoadResult>("load_excel", {
         path: selected,
-        settings,
+        settings: settingsRef.current,
       });
       setItems(res.items);
       setSelectAll(true);
@@ -298,16 +302,18 @@ function MainWindow() {
   };
 
   const handleRefresh = async () => {
-    const path = (settings.last_excel_path || "").trim();
+    const current = settingsRef.current;
+    const path = (current.last_excel_path || "").trim();
     if (!path) {
       showMsg("Önce bir Excel dosyası yükleyin.", "err");
       return;
     }
     try {
       setLoading(true);
+      // En güncel ayarları kullan (input değişikliği hemen yansısın)
       const res = await invoke<LoadResult>("load_excel", {
         path,
-        settings,
+        settings: current,
       });
       setItems(res.items);
       setSelectAll(true);
@@ -496,7 +502,8 @@ function MainWindow() {
               Numaralar <strong>1’den başlar</strong> (Excel’de A=1, B=2, C=3…).
               <br />
               <strong>Başlama satırı</strong>: ürün verilerinin başladığı satır (başlık satırı değil).
-              Örn. başlık 4. satırdaysa veri genelde 5’ten başlar → buraya 5 yazın.
+              Örnek dosyada başlık 4. satırda, veri 5’ten başlar → <strong>5</strong> yazın.
+              0 = otomatik bul.
               <br />
               <strong>0</strong> = otomatik bul. Elle yazdığın sütun numarası birebir kullanılır.
               <br />

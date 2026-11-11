@@ -220,7 +220,27 @@ pub fn parse_excel(
                 all_rows.len()
             ));
         }
-        let hdr = if data_idx > 0 { Some(data_idx - 1) } else { None };
+        // Önce bir önceki satırı başlık adayı yap; skor düşükse yakındaki satırlarda en iyi başlığı ara
+        let mut hdr: Option<usize> = if data_idx > 0 { Some(data_idx - 1) } else { None };
+        if let Some(h) = hdr {
+            let sc = score_header_row(&all_rows[h]);
+            if sc < 10 {
+                // Zayıf başlık → data_idx öncesinde daha iyi bir başlık satırı ara
+                let mut best_idx = h;
+                let mut best_score = sc;
+                let from = data_idx.saturating_sub(8);
+                for i in from..data_idx {
+                    let score = score_header_row(&all_rows[i]);
+                    if score > best_score {
+                        best_score = score;
+                        best_idx = i;
+                    }
+                }
+                if best_score >= 10 {
+                    hdr = Some(best_idx);
+                }
+            }
+        }
         (hdr, data_idx)
     } else if has_manual_cols {
         // Kullanıcı sütun numarası girdi → satır 1 başlık, veri 2'den
