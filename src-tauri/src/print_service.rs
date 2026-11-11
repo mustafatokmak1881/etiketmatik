@@ -2,15 +2,16 @@ use crate::models::ChangeItem;
 use chrono::Local;
 
 /// Builds a clean ESC/POS receipt for Star TSP100 (and compatible) printers.
-/// Uses CP857 (Turkish) code page — correct for Star TSP100.
+/// Uses Windows-1254 (Turkish) code page — most reliable on Star TSP100 RAW.
 pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::with_capacity(2048);
 
     // ESC @ Initialize
     buf.extend_from_slice(&[0x1B, 0x40]);
 
-    // Select code page PC857 Turkish (n=18) — Star TSP100 standard
-    buf.extend_from_slice(&[0x1B, 0x74, 18]);
+    // Select code page Windows-1254 / WPC1254 Turkish (n=16)
+    // Star TSP100 and most ESC/POS printers use this for Turkish
+    buf.extend_from_slice(&[0x1B, 0x74, 16]);
 
     // Center align
     buf.extend_from_slice(&[0x1B, 0x61, 1]);
@@ -98,48 +99,45 @@ pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
     buf
 }
 
-/// Encode text to CP857 (IBM Code Page 857 - Turkish) for Star TSP100.
-/// Falls back to ASCII replacement for unknown chars.
+/// Encode text to Windows-1254 (Turkish) byte values.
+/// Correct mapping for Star TSP100 with ESC t 16.
 fn push_text(buf: &mut Vec<u8>, text: &str) {
     for ch in text.chars() {
         let b = match ch {
-            // ASCII range
+            // ASCII
             c if c.is_ascii() => c as u8,
 
-            // Turkish lowercase
-            'ç' => 0x87,
-            'ğ' => 0xA7,
-            'ı' => 0x8D,
-            'ö' => 0x94,
-            'ş' => 0x9F,
-            'ü' => 0x81,
+            // Turkish lowercase (Windows-1254)
+            'ç' => 0xE7,
+            'ğ' => 0xF0,
+            'ı' => 0xFD,
+            'ö' => 0xF6,
+            'ş' => 0xFE,
+            'ü' => 0xFC,
 
-            // Turkish uppercase
-            'Ç' => 0x80,
-            'Ğ' => 0xA6,
-            'İ' => 0x98,
-            'Ö' => 0x99,
-            'Ş' => 0x9E,
-            'Ü' => 0x9A,
+            // Turkish uppercase (Windows-1254)
+            'Ç' => 0xC7,
+            'Ğ' => 0xD0,
+            'İ' => 0xDD,
+            'Ö' => 0xD6,
+            'Ş' => 0xDE,
+            'Ü' => 0xDC,
 
             // Common extras
-            '£' => 0x9C,
-            '€' => b'E', // no euro in CP857, approximate
-            '°' => 0xF8,
-            '±' => 0xF1,
+            '£' => 0xA3,
+            '€' => 0x80, // Windows-1254 euro
+            '°' => 0xB0,
+            '±' => 0xB1,
 
-            // Fallback: closest ASCII or ?
-            c => {
-                // Try simple transliteration
-                match c {
-                    'â' | 'á' | 'à' => b'a',
-                    'ê' | 'é' | 'è' => b'e',
-                    'î' | 'í' => b'i',
-                    'ô' | 'ó' => b'o',
-                    'û' | 'ú' => b'u',
-                    _ => b'?',
-                }
-            }
+            // Fallback transliteration
+            c => match c {
+                'â' | 'á' | 'à' => b'a',
+                'ê' | 'é' | 'è' => b'e',
+                'î' | 'í' => b'i',
+                'ô' | 'ó' => b'o',
+                'û' | 'ú' => b'u',
+                _ => b'?',
+            },
         };
         buf.push(b);
     }
