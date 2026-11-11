@@ -1,17 +1,16 @@
 use crate::models::ChangeItem;
 use chrono::Local;
-use encoding_rs::WINDOWS_1254;
 
 /// Builds a clean ESC/POS receipt for Star TSP100 (and compatible) printers.
-/// Uses Windows-1254 (Turkish) code page for correct İ, ğ, ü, ş, ö, ç characters.
+/// Uses CP857 (Turkish) code page — correct for Star TSP100.
 pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::with_capacity(2048);
 
     // ESC @ Initialize
     buf.extend_from_slice(&[0x1B, 0x40]);
 
-    // Select code page Windows-1254 (n=16)
-    buf.extend_from_slice(&[0x1B, 0x74, 16]);
+    // Select code page PC857 Turkish (n=18) — Star TSP100 standard
+    buf.extend_from_slice(&[0x1B, 0x74, 18]);
 
     // Center align
     buf.extend_from_slice(&[0x1B, 0x61, 1]);
@@ -99,9 +98,51 @@ pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
     buf
 }
 
+/// Encode text to CP857 (IBM Code Page 857 - Turkish) for Star TSP100.
+/// Falls back to ASCII replacement for unknown chars.
 fn push_text(buf: &mut Vec<u8>, text: &str) {
-    let (encoded, _, _) = WINDOWS_1254.encode(text);
-    buf.extend_from_slice(&encoded);
+    for ch in text.chars() {
+        let b = match ch {
+            // ASCII range
+            c if c.is_ascii() => c as u8,
+
+            // Turkish lowercase
+            'ç' => 0x87,
+            'ğ' => 0xA7,
+            'ı' => 0x8D,
+            'ö' => 0x94,
+            'ş' => 0x9F,
+            'ü' => 0x81,
+
+            // Turkish uppercase
+            'Ç' => 0x80,
+            'Ğ' => 0xA6,
+            'İ' => 0x98,
+            'Ö' => 0x99,
+            'Ş' => 0x9E,
+            'Ü' => 0x9A,
+
+            // Common extras
+            '£' => 0x9C,
+            '€' => b'E', // no euro in CP857, approximate
+            '°' => 0xF8,
+            '±' => 0xF1,
+
+            // Fallback: closest ASCII or ?
+            c => {
+                // Try simple transliteration
+                match c {
+                    'â' | 'á' | 'à' => b'a',
+                    'ê' | 'é' | 'è' => b'e',
+                    'î' | 'í' => b'i',
+                    'ô' | 'ó' => b'o',
+                    'û' | 'ú' => b'u',
+                    _ => b'?',
+                }
+            }
+        };
+        buf.push(b);
+    }
 }
 
 /// Attempts to send raw bytes to a Star TSP100.
