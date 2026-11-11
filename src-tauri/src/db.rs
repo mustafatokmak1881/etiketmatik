@@ -84,26 +84,6 @@ impl Database {
         Ok((inserted, updated))
     }
 
-    pub fn get_all_products(&self) -> SqliteResult<Vec<Product>> {
-        let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT barcode, stock_code, name, price FROM products ORDER BY name",
-        )?;
-        let rows = stmt.query_map([], |row| {
-            Ok(Product {
-                barcode: row.get(0)?,
-                stock_code: row.get(1)?,
-                name: row.get(2)?,
-                price: row.get(3)?,
-            })
-        })?;
-        let mut products = Vec::new();
-        for r in rows {
-            products.push(r?);
-        }
-        Ok(products)
-    }
-
     pub fn get_by_barcode(&self, barcode: &str) -> SqliteResult<Option<Product>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(

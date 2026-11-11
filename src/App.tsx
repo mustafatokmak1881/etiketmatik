@@ -109,6 +109,7 @@ function PrintWindow() {
     };
   }, []);
 
+
   const handlePrint = () => {
     window.print();
   };
@@ -116,12 +117,6 @@ function PrintWindow() {
   const handleClose = async () => {
     await getCurrentWindow().close();
   };
-
-  const today = new Date().toLocaleDateString("tr-TR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).replace(/\./g, "-");
 
   if (!ready) {
     return (
@@ -132,22 +127,22 @@ function PrintWindow() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-100 flex flex-col">
+    <div className="min-h-screen bg-[#faf8f5] flex flex-col">
       {/* Kontrol barı – yazdırmada gizlenir */}
-      <div className="no-print sticky top-0 z-10 bg-white border-b border-surface-200 px-4 py-2 flex items-center justify-between gap-2 shadow-sm">
-        <span className="text-sm font-medium text-surface-800">
-          Etiket Önizleme · {items.length} adet · ~40×85 mm (dikey)
+      <div className="no-print sticky top-0 z-10 bg-white border-b border-stone-200 px-4 py-2.5 flex items-center justify-between gap-2 shadow-sm">
+        <span className="text-sm font-medium text-stone-700 tracking-wide">
+          Butik Etiket Önizleme · {items.length} adet
         </span>
         <div className="flex gap-2">
           <button
             onClick={handlePrint}
-            className="px-4 py-1.5 bg-blue-600 text-white text-sm font-medium rounded hover:bg-blue-700"
+            className="px-4 py-1.5 bg-stone-800 text-white text-sm font-medium rounded-full hover:bg-stone-900 transition"
           >
             Yazdır
           </button>
           <button
             onClick={handleClose}
-            className="px-3 py-1.5 bg-surface-200 text-surface-800 text-sm rounded hover:bg-surface-300"
+            className="px-3 py-1.5 bg-stone-100 text-stone-700 text-sm rounded-full hover:bg-stone-200 transition"
           >
             Kapat
           </button>
@@ -155,44 +150,31 @@ function PrintWindow() {
       </div>
 
       {/* Etiket listesi */}
-      <div className="labels-sheet flex-1 p-3 flex flex-col items-center gap-4">
+      <div className="labels-sheet flex-1 p-5 flex flex-col items-center gap-5">
         {items.map((item, idx) => {
-          const urunNo = (item.stock_code?.trim() || item.barcode || String(idx + 1)).slice(0, 8);
           const priceStr = item.new_price.toFixed(2).replace(".", ",");
           const qrValue = item.barcode || item.name;
 
           return (
             <div key={`${item.barcode}-${idx}`} className="price-label">
-              {/* Sol sütun: kod, info, QR, yerli */}
-              <div className="label-left">
-                <div className="label-biz">ETİKET ASISTAN</div>
-                <div className="label-code-row">
-                  <span className="label-t">T</span>
-                  <span className="label-code">{urunNo}</span>
-                </div>
-                <div className="label-info">
-                  <div><span className="info-key">Üretim</span> : TÜRKİYE</div>
-                  <div><span className="info-key">Birim F. Değ</span> : {today}</div>
-                  <div><span className="info-key">Fiyat Değ</span> : {today}</div>
-                  <div className="info-kdv">KDV DAHİLDİR</div>
-                  <div><span className="info-key">Birim Fiyatı</span> : {priceStr} TL/AD</div>
-                </div>
-                <div className="label-qr-wrap">
-                  <LabelQR value={qrValue} />
-                </div>
-                <div className="label-yerli">
-                  <span className="yerli-icon">🏭</span>
-                  <span>YERLİ<br/>ÜRETİM</span>
-                </div>
+              {/* Üst şerit / marka */}
+              <div className="label-brand">Kuruyemiş Atölyesi</div>
+
+              {/* Ürün adı – büyük ve zarif */}
+              <div className="label-name">{item.name}</div>
+
+              {/* İnce ayırıcı */}
+              <div className="label-divider" />
+
+              {/* Fiyat – çok büyük */}
+              <div className="label-price">
+                <span className="price-amount">{priceStr}</span>
+                <span className="price-currency">₺</span>
               </div>
 
-              {/* Sağ sütun: döndürülmüş ürün adı + büyük fiyat */}
-              <div className="label-right">
-                <div className="label-name-rot">{item.name.toUpperCase()}</div>
-                <div className="label-price-rot">
-                  <span className="price-num">{priceStr}</span>
-                  <span className="price-tl">TL</span>
-                </div>
+              {/* Alt: küçük QR */}
+              <div className="label-bottom">
+                <LabelQR value={qrValue} />
               </div>
             </div>
           );
