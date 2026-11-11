@@ -201,7 +201,13 @@ pub fn parse_excel(
         return Err("Excel boş görünüyor.".into());
     }
 
-    // ── Başlık satırı ──
+    // ── Başlık satırı (1-tabanlı → 0-tabanlı indeks) ──
+    // Manuel sütun verilmişse ve header_row=0 ise ilk satırı başlık kabul et.
+    let has_manual_cols = mapping.barcode_col > 0
+        || mapping.stock_col > 0
+        || mapping.name_col > 0
+        || mapping.price_col > 0;
+
     let best_idx: usize = if mapping.header_row > 0 {
         let idx = (mapping.header_row as usize).saturating_sub(1);
         if idx >= all_rows.len() {
@@ -212,6 +218,9 @@ pub fn parse_excel(
             ));
         }
         idx
+    } else if has_manual_cols {
+        // Kullanıcı sütun numarası girdi → satır 1 başlık varsay
+        0
     } else {
         let mut best_idx = 0usize;
         let mut best_score = -1i32;
@@ -222,10 +231,6 @@ pub fn parse_excel(
                 best_score = score;
                 best_idx = i;
             }
-        }
-        if best_score < 6 {
-            // fiyat+isim yeterli olabilir
-            // devam et, aşağıda sütun kontrolü yapılacak
         }
         best_idx
     };
@@ -281,14 +286,50 @@ pub fn parse_excel(
         )
     });
 
+    let col_count = headers.len().max(
+        all_rows.iter().map(|r| r.len()).max().unwrap_or(0)
+    );
+
+    // Manuel verilen sütun no aralık kontrolü
+    let check_range = |label: &str, one_based: u32, resolved: Option<usize>| -> Result<(), String> {
+        if one_based == 0 {
+            return Ok(());
+        }
+        let idx = (one_based as usize).saturating_sub(1);
+        if idx >= col_count {
+            return Err(format!(
+                "{} sütunu {} olarak ayarlandı ama satırda en fazla {} sütun var.",
+                label, one_based, col_count
+            ));
+        }
+        let _ = resolved;
+        Ok(())
+    };
+    check_range("Barkod", mapping.barcode_col, barcode_col)?;
+    check_range("Stok kodu", mapping.stock_col, stock_col)?;
+    check_range("Ürün adı", mapping.name_col, name_col)?;
+    check_range("Fiyat", mapping.price_col, price_col)?;
+
     if name_col.is_none() {
         return Err(
-            "Ürün adı sütunu bulunamadı. Ayarlardan sütun numarasını girin.".into(),
+            "Ürün adı sütunu bulunamadı. Ayarlar → Ürün adı sütununa 1, 2, 3... yazın (A=1, B=2).".into(),
         );
     }
     if price_col.is_none() {
-        return Err("Fiyat sütunu bulunamadı. Ayarlardan sütun numarasını girin.".into());
+        return Err(
+            "Fiyat sütunu bulunamadı. Ayarlar → Fiyat sütununa 1, 2, 3... yazın (A=1, B=2).".into(),
+        );
     }
+
+    // Kullanılan sütun özeti (1-tabanlı)
+    let used = format!(
+        "başlık satırı={}, barkod={}, stok={}, ad={}, fiyat={}",
+        best_idx + 1,
+        barcode_col.map(|i| i + 1).unwrap_or(0),
+        stock_col.map(|i| i + 1).unwrap_or(0),
+        name_col.map(|i| i + 1).unwrap_or(0),
+        price_col.map(|i| i + 1).unwrap_or(0),
+    );
 
     let mut products = Vec::new();
     let mut seen = HashMap::new();
@@ -346,10 +387,15 @@ pub fn parse_excel(
     }
 
     if products.is_empty() {
-        return Err(
-            "Hiç ürün okunamadı. Sütun ayarlarını ve Excel içeriğini kontrol edin.".into(),
-        );
+        return Err(format!(
+            "Hiç ürün okunamadı. Kullanılan eşleme: {}. Sütun numaralarını kontrol edin.",
+            used
+        ));
     }
 
+    // used bilgisini stdout'a değil, çağıran mesaja taşımak için
+    // products ile birlikte dönmüyoruz; lib mesajında sütunları tekrar yazabilir.
+    let _ = used;
     Ok(products)
 }
+

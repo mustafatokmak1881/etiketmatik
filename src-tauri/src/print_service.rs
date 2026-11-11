@@ -1,6 +1,15 @@
 use crate::models::LabelItem;
 use chrono::Local;
 
+fn format_price(value: f64) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    if (rounded - rounded.trunc()).abs() < f64::EPSILON {
+        format!("{:.0}", rounded)
+    } else {
+        format!("{:.2}", rounded)
+    }
+}
+
 /// Builds a clean ESC/POS receipt for Star TSP100 (and compatible) printers.
 /// Uses Windows-1254 (Turkish) code page — most reliable on Star TSP100 RAW.
 pub fn build_price_change_receipt(items: &[LabelItem]) -> Vec<u8> {
@@ -57,7 +66,7 @@ pub fn build_price_change_receipt(items: &[LabelItem]) -> Vec<u8> {
         push_text(&mut buf, &format!("Barkod: {}", item.barcode));
         buf.push(0x0A);
 
-        push_text(&mut buf, &format!("Fiyat: {:.2} TL", item.price));
+        push_text(&mut buf, &format!("Fiyat: {} TL", format_price(item.price)));
         buf.push(0x0A);
         push_text(&mut buf, "--------------------------------");
         buf.push(0x0A);

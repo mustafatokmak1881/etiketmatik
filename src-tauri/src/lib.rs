@@ -44,9 +44,10 @@ fn save_settings(settings: AppSettings) -> Result<String, String> {
     Ok("Ayarlar kaydedildi.".into())
 }
 
-/// Tek Excel yükle → ürün listesi (karşılaştırma yok)
+/// Tek Excel yükle → ürün listesi.
+/// Frontend'teki güncel ayarlar gönderilir; hem parse edilir hem SQLite'a yazılır.
 #[tauri::command]
-fn load_excel(path: String) -> Result<LoadResult, String> {
+fn load_excel(path: String, settings: AppSettings) -> Result<LoadResult, String> {
     let p = PathBuf::from(&path);
     if !p.exists() {
         return Err("Dosya bulunamadı".into());
@@ -54,7 +55,9 @@ fn load_excel(path: String) -> Result<LoadResult, String> {
 
     let guard = get_db()?;
     let db = guard.as_ref().unwrap();
-    let settings = db.get_app_settings()?;
+
+    // Ekrandaki ayarları kalıcı kaydet
+    db.save_app_settings(&settings)?;
 
     let products = excel::parse_excel(&p, &settings.columns)?;
 
@@ -74,14 +77,17 @@ fn load_excel(path: String) -> Result<LoadResult, String> {
         .collect();
 
     let total = items.len();
+    let cols = &settings.columns;
     Ok(LoadResult {
         items,
         message: format!(
-            "{} ürün yüklendi ({} yeni, {} güncellendi).",
-            total, inserted, updated
+            "{} ürün yüklendi ({} yeni, {} güncellendi). Sütunlar: başlık={}, barkod={}, stok={}, ad={}, fiyat={} (0=otomatik)",
+            total, inserted, updated,
+            cols.header_row, cols.barcode_col, cols.stock_col, cols.name_col, cols.price_col
         ),
     })
 }
+
 
 #[tauri::command]
 fn print_selected(items: Vec<LabelItem>) -> Result<PrintResult, String> {

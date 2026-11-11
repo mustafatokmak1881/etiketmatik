@@ -43,6 +43,16 @@ const defaultSettings: AppSettings = {
   shop_name: "Kuruyemiş Atölyesi",
 };
 
+
+/** 85.00 → "85" · 85.50 → "85,50" · 85.5 → "85,50" */
+function formatPrice(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  if (Number.isInteger(rounded)) {
+    return String(rounded);
+  }
+  return rounded.toFixed(2).replace(".", ",");
+}
+
 /* QR bileşeni – tamamen offline */
 function LabelQR({ value }: { value: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -168,7 +178,7 @@ function PrintWindow() {
 
       <div className="labels-sheet flex-1 p-5 flex flex-col items-center gap-5">
         {items.map((item, idx) => {
-          const priceStr = item.price.toFixed(2).replace(".", ",");
+          const priceStr = formatPrice(item.price);
           const qrValue = item.barcode || item.name;
 
           return (
@@ -248,9 +258,14 @@ function MainWindow() {
       if (!selected || Array.isArray(selected)) return;
 
       setLoading(true);
-      const res = await invoke<LoadResult>("load_excel", { path: selected });
+      // Ekrandaki ayarlar birebir kullanılır ve SQLite'a da yazılır
+      const res = await invoke<LoadResult>("load_excel", {
+        path: selected,
+        settings,
+      });
       setItems(res.items);
       setSelectAll(true);
+      setSettingsDirty(false);
       showMsg(res.message, "ok");
       await refreshStats();
     } catch (e) {
@@ -415,12 +430,18 @@ function MainWindow() {
         <div className="bg-amber-50/80 border-b border-amber-200 px-5 py-4">
           <div className="max-w-3xl">
             <h2 className="text-sm font-semibold text-amber-900 mb-1">
-              Excel sütun ayarları
+              Excel satır / sütun ayarları
             </h2>
-            <p className="text-xs text-amber-800/80 mb-3">
-              Sütun numaraları <strong>1’den başlar</strong>. 0 bırakırsan otomatik
-              bulunur. Her toptancının Excel’i farklı olduğu için buradan hızlıca
-              ayarla — kayıt SQLite’da kalır.
+            <p className="text-xs text-amber-800/80 mb-3 leading-relaxed">
+              Numaralar <strong>1’den başlar</strong> (Excel’de A=1, B=2, C=3…).
+              <br />
+              <strong>Başlık satırı</strong>: sütun isimlerinin olduğu satır (genelde 1).
+              Veri bir sonraki satırdan okunur.
+              <br />
+              <strong>0</strong> = otomatik bul. Elle yazdığın sütun numarası birebir kullanılır.
+              <br />
+              Ayarları değiştirdikten sonra <strong>Excel Yükle</strong> ile dosyayı tekrar seç —
+              etiketler ancak o zaman yeni eşlemeye göre oluşur.
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-3">
@@ -595,7 +616,7 @@ function MainWindow() {
                         {item.stock_code || "—"}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums font-medium text-stone-900">
-                        {item.price.toFixed(2)}
+                        {formatPrice(item.price)}
                       </td>
                     </tr>
                   ))}
