@@ -94,24 +94,6 @@ impl Database {
         Ok((inserted, updated))
     }
 
-    pub fn get_by_barcode(&self, barcode: &str) -> SqliteResult<Option<Product>> {
-        let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT barcode, stock_code, name, price FROM products WHERE barcode = ?1",
-        )?;
-        let mut rows = stmt.query(params![barcode])?;
-        if let Some(row) = rows.next()? {
-            Ok(Some(Product {
-                barcode: row.get(0)?,
-                stock_code: row.get(1)?,
-                name: row.get(2)?,
-                price: row.get(3)?,
-            }))
-        } else {
-            Ok(None)
-        }
-    }
-
     pub fn count(&self) -> SqliteResult<usize> {
         let conn = self.conn.lock().unwrap();
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM products", [], |r| r.get(0))?;
