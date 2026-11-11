@@ -6,7 +6,7 @@ use std::path::Path;
 /// Normalize header text for flexible column matching
 fn normalize_header(h: &str) -> String {
     let mut s = h.trim().to_lowercase();
-    for c in [' ', '-', '.', '/', '\\', '(', ')'] {
+    for c in [' ', '-', '.', '/', '\\', '(', ')', '\u{00a0}'] {
         s = s.replace(c, "");
     }
     s = s.replace("ı", "i");
@@ -15,6 +15,7 @@ fn normalize_header(h: &str) -> String {
     s = s.replace("ş", "s");
     s = s.replace("ö", "o");
     s = s.replace("ç", "c");
+    s = s.replace("İ", "i");
     s
 }
 
@@ -22,7 +23,7 @@ fn find_column(headers: &[String], candidates: &[&str]) -> Option<usize> {
     for (i, h) in headers.iter().enumerate() {
         let n = normalize_header(h);
         for c in candidates {
-            if n.contains(c) || n == *c {
+            if n == *c || n.contains(c) {
                 return Some(i);
             }
         }
@@ -67,8 +68,35 @@ fn cell_to_f64(cell: &Data) -> Option<f64> {
     }
 }
 
+fn score_header_row(row: &[Data]) -> i32 {
+    let headers: Vec<String> = row.iter().map(cell_to_string).collect();
+    let mut score = 0i32;
+
+    let barcode_cands = ["barkod", "barcode", "ean", "ean13", "gtin"];
+    let stock_cands = ["stokkodu", "stok", "kod", "stockcode", "sku", "stokkod"];
+    let name_cands = ["urunadi", "urun", "ad", "name", "product", "aciklama"];
+    let price_cands = [
+        "fiyat", "price", "perakende", "satis", "alis", "birimfiyat", "tutar",
+        "satisfiyati", "alisfiyati", "perakendefiyat", "yenifiyat", "fiyati",
+    ];
+
+    if find_column(&headers, &barcode_cands).is_some() {
+        score += 10;
+    }
+    if find_column(&headers, &stock_cands).is_some() {
+        score += 8;
+    }
+    if find_column(&headers, &name_cands).is_some() {
+        score += 6;
+    }
+    if find_column(&headers, &price_cands).is_some() {
+        score += 6;
+    }
+    score
+}
+
 /// Parse an Excel file into a list of Product.
-/// Flexible header detection for barcode / stock_code / name / price.
+/// Flexible header detection: scans first ~30 rows to find the real header row.
 pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
     let mut workbook: Sheets<_> =
         open_workbook_auto(path).map_err(|e| format!("Excel açılamadı: {}", e))?;
@@ -82,21 +110,32 @@ pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
         .worksheet_range(&sheet_names[0])
         .map_err(|e| format!("Sayfa okunamadı: {}", e))?;
 
-    let mut rows = range.rows();
+    let all_rows: Vec<_> = range.rows().collect();
+    if all_rows.is_empty() {
+        return Err("Excel boş görünüyor".into());
+    }
 
-    // First non-empty row as header
-    let header_row = loop {
-        match rows.next() {
-            Some(row) => {
-                let has_content = row.iter().any(|c| !matches!(c, Data::Empty));
-                if has_content {
-                    break row;
-                }
-            }
-            None => return Err("Excel boş görünüyor".into()),
+    // Find the best header row among the first 30 rows
+    let mut best_idx = 0usize;
+    let mut best_score = -1i32;
+    let scan_limit = all_rows.len().min(30);
+
+    for i in 0..scan_limit {
+        let score = score_header_row(all_rows[i]);
+        if score > best_score {
+            best_score = score;
+            best_idx = i;
         }
-    };
+    }
 
+    if best_score < 10 {
+        return Err(
+            "Barkod veya Stok Kodu sütunu bulunamadı. Lütfen Excel başlıklarını kontrol edin."
+                .into(),
+        );
+    }
+
+    let header_row = all_rows[best_idx];
     let headers: Vec<String> = header_row.iter().map(cell_to_string).collect();
 
     let barcode_col = find_column(
@@ -108,23 +147,23 @@ pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
     let stock_col = find_column(
         &headers,
         &[
-            "stokkodu", "stok", "kod", "stockcode", "stock", "urunkodu", "sku",
-            "stokkod", "kodu",
+            "stokkodu", "stokkod", "stok", "kod", "stockcode", "stock", "urunkodu", "sku",
+            "kodu",
         ],
     );
     let name_col = find_column(
         &headers,
         &[
-            "urunadi", "urun", "ad", "name", "product", "aciklama", "malzeme",
-            "tanim",
+            "urunadi", "urun", "ad", "name", "product", "aciklama", "malzeme", "tanim",
         ],
     );
+    // Prefer retail/perakende price, then alış, then generic fiyat
     let price_col = find_column(
         &headers,
         &[
-            "fiyat", "price", "perakende", "satis", "alis", "birimfiyat",
-            "birim", "tutar", "unitprice", "retail", "satisfiyati", "alisfiyati",
-            "perakendefiyat", "yenifiyat", "fiyati",
+            "tavsiyeedilenperakende", "perakende", "satisfiyati", "satis", "retail",
+            "birimalisfiyati", "alisfiyati", "alis", "birimfiyat", "fiyat", "price",
+            "tutar", "unitprice", "yenifiyat", "fiyati",
         ],
     );
 
@@ -144,7 +183,8 @@ pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
     let mut products = Vec::new();
     let mut seen = HashMap::new();
 
-    for row in rows {
+    // Data rows start after the header
+    for row in all_rows.iter().skip(best_idx + 1) {
         let barcode = barcode_col
             .and_then(|i| row.get(i))
             .map(cell_to_string)
