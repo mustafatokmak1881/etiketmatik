@@ -16,6 +16,8 @@ fn normalize_header(h: &str) -> String {
     s = s.replace("ö", "o");
     s = s.replace("ç", "c");
     s = s.replace("İ", "i");
+    s = s.replace("Ý", "i"); // mojibake İ
+    s = s.replace("ð", "g"); // mojibake ğ
     s
 }
 
@@ -31,8 +33,86 @@ fn find_column(headers: &[String], candidates: &[&str]) -> Option<usize> {
     None
 }
 
+/// Repair classic Turkish mojibake:
+/// Windows-1254 bytes that were incorrectly decoded as Latin-1 / Windows-1252.
+/// Examples: İ→Ý, ı→ý, ğ→ð, ş→þ, Ğ→Ð, Ş→Þ
+fn repair_turkish(s: &str) -> String {
+    // Quick check: if none of the typical mojibake markers, return as-is
+    let has_mojibake = s.chars().any(|c| {
+        matches!(
+            c,
+            'Ý' | 'ý' | 'ð' | 'Ð' | 'þ' | 'Þ' | 'Ã' | 'Ä' | 'Â'
+        )
+    });
+    if !has_mojibake {
+        return s.to_string();
+    }
+
+    // Re-interpret Latin-1 codepoints as Windows-1254 bytes
+    let bytes: Vec<u8> = s
+        .chars()
+        .map(|c| {
+            let u = c as u32;
+            if u <= 0xFF {
+                u as u8
+            } else {
+                // keep multi-byte unicode as-is later; for now mark
+                0x3F // ?
+            }
+        })
+        .collect();
+
+    // Manual Windows-1254 decode for Turkish range
+    let mut out = String::with_capacity(s.len());
+    for &b in &bytes {
+        let ch = match b {
+            // Windows-1254 Turkish mappings
+            0xD0 => 'Ğ',
+            0xDD => 'İ',
+            0xDE => 'Ş',
+            0xF0 => 'ğ',
+            0xFD => 'ı',
+            0xFE => 'ş',
+            0xC7 => 'Ç',
+            0xE7 => 'ç',
+            0xD6 => 'Ö',
+            0xF6 => 'ö',
+            0xDC => 'Ü',
+            0xFC => 'ü',
+            // Latin-1 / common that stayed the same
+            b if b < 0x80 => b as char,
+            // Other Windows-1254 / Latin-1 printable
+            0xA0..=0xFF => {
+                // Try as Latin-1 for non-Turkish specials
+                char::from_u32(b as u32).unwrap_or('?')
+            }
+            _ => '?',
+        };
+        out.push(ch);
+    }
+
+    // If original had real Unicode beyond Latin-1 mixed in, prefer a safer path:
+    // only replace known bad pairs in-place
+    if out.contains('?') && s.chars().any(|c| (c as u32) > 0xFF) {
+        return s
+            .chars()
+            .map(|c| match c {
+                'Ý' => 'İ',
+                'ý' => 'ı',
+                'ð' => 'ğ',
+                'Ð' => 'Ğ',
+                'þ' => 'ş',
+                'Þ' => 'Ş',
+                other => other,
+            })
+            .collect();
+    }
+
+    out
+}
+
 fn cell_to_string(cell: &Data) -> String {
-    match cell {
+    let raw = match cell {
         Data::String(s) => s.trim().to_string(),
         Data::Float(f) => {
             if f.fract() == 0.0 {
@@ -48,7 +128,8 @@ fn cell_to_string(cell: &Data) -> String {
         Data::DurationIso(s) => s.clone(),
         Data::Error(_) => String::new(),
         Data::Empty => String::new(),
-    }
+    };
+    repair_turkish(&raw)
 }
 
 fn cell_to_f64(cell: &Data) -> Option<f64> {
@@ -115,7 +196,6 @@ pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
         return Err("Excel boş görünüyor".into());
     }
 
-    // Find the best header row among the first 30 rows
     let mut best_idx = 0usize;
     let mut best_score = -1i32;
     let scan_limit = all_rows.len().min(30);
@@ -157,7 +237,6 @@ pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
             "urunadi", "urun", "ad", "name", "product", "aciklama", "malzeme", "tanim",
         ],
     );
-    // Prefer retail/perakende price, then alış, then generic fiyat
     let price_col = find_column(
         &headers,
         &[
@@ -183,7 +262,6 @@ pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
     let mut products = Vec::new();
     let mut seen = HashMap::new();
 
-    // Data rows start after the header
     for row in all_rows.iter().skip(best_idx + 1) {
         let barcode = barcode_col
             .and_then(|i| row.get(i))
