@@ -22,9 +22,11 @@ fn normalize_header(h: &str) -> String {
 }
 
 fn find_column(headers: &[String], candidates: &[&str]) -> Option<usize> {
-    for (i, h) in headers.iter().enumerate() {
-        let n = normalize_header(h);
-        for c in candidates {
+    // Aday listesindeki önceliğe göre ara: ilk eşleşen aday kazanır.
+    // Böylece "perakende" / "tavsiye..." alış fiyatından önce seçilir.
+    for c in candidates {
+        for (i, h) in headers.iter().enumerate() {
+            let n = normalize_header(h);
             if n == *c || n.contains(c) {
                 return Some(i);
             }
@@ -201,26 +203,32 @@ pub fn parse_excel(
         return Err("Excel boş görünüyor.".into());
     }
 
-    // ── Başlık satırı (1-tabanlı → 0-tabanlı indeks) ──
-    // Manuel sütun verilmişse ve header_row=0 ise ilk satırı başlık kabul et.
+    // ── Başlama satırı (1-tabanlı → 0-tabanlı indeks) ──
+    // start_row > 0 → veri bu satırdan başlar; başlık = bir önceki satır (varsa)
+    // start_row == 0 → otomatik başlık tarama (eski davranış)
     let has_manual_cols = mapping.barcode_col > 0
         || mapping.stock_col > 0
         || mapping.name_col > 0
         || mapping.price_col > 0;
 
-    let best_idx: usize = if mapping.header_row > 0 {
-        let idx = (mapping.header_row as usize).saturating_sub(1);
-        if idx >= all_rows.len() {
+    let (header_idx, data_start_idx): (Option<usize>, usize) = if mapping.start_row > 0 {
+        let data_idx = (mapping.start_row as usize).saturating_sub(1);
+        if data_idx >= all_rows.len() {
             return Err(format!(
-                "Başlık satırı {} dosyada yok (toplam {} satır).",
-                mapping.header_row,
+                "Başlama satırı {} dosyada yok (toplam {} satır).",
+                mapping.start_row,
                 all_rows.len()
             ));
         }
-        idx
+        let hdr = if data_idx > 0 { Some(data_idx - 1) } else { None };
+        (hdr, data_idx)
     } else if has_manual_cols {
-        // Kullanıcı sütun numarası girdi → satır 1 başlık varsay
-        0
+        // Kullanıcı sütun numarası girdi → satır 1 başlık, veri 2'den
+        if all_rows.len() > 1 {
+            (Some(0), 1)
+        } else {
+            (None, 0)
+        }
     } else {
         let mut best_idx = 0usize;
         let mut best_score = -1i32;
@@ -232,11 +240,15 @@ pub fn parse_excel(
                 best_idx = i;
             }
         }
-        best_idx
+        (Some(best_idx), best_idx + 1)
     };
 
-    let header_row = &all_rows[best_idx];
-    let headers: Vec<String> = header_row.iter().map(cell_to_string).collect();
+    let headers: Vec<String> = match header_idx {
+        Some(idx) if idx < all_rows.len() => {
+            all_rows[idx].iter().map(cell_to_string).collect()
+        }
+        _ => Vec::new(),
+    };
 
     // ── Sütun indeksleri (0-tabanlı) ──
     let to_idx = |one_based: u32| -> Option<usize> {
@@ -323,8 +335,8 @@ pub fn parse_excel(
 
     // Kullanılan sütun özeti (1-tabanlı)
     let used = format!(
-        "başlık satırı={}, barkod={}, stok={}, ad={}, fiyat={}",
-        best_idx + 1,
+        "başlama satırı={}, barkod={}, stok={}, ad={}, fiyat={}",
+        data_start_idx + 1,
         barcode_col.map(|i| i + 1).unwrap_or(0),
         stock_col.map(|i| i + 1).unwrap_or(0),
         name_col.map(|i| i + 1).unwrap_or(0),
@@ -334,7 +346,7 @@ pub fn parse_excel(
     let mut products = Vec::new();
     let mut seen = HashMap::new();
 
-    for row in all_rows.iter().skip(best_idx + 1) {
+    for row in all_rows.iter().skip(data_start_idx) {
         let barcode = barcode_col
             .and_then(|i| row.get(i))
             .map(cell_to_string)

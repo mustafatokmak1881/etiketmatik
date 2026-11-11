@@ -56,8 +56,10 @@ fn load_excel(path: String, settings: AppSettings) -> Result<LoadResult, String>
     let guard = get_db()?;
     let db = guard.as_ref().unwrap();
 
-    // Ekrandaki ayarları kalıcı kaydet
-    db.save_app_settings(&settings)?;
+    // Son yolu ve ekrandaki ayarları kalıcı kaydet
+    let mut settings_to_save = settings.clone();
+    settings_to_save.last_excel_path = path.clone();
+    db.save_app_settings(&settings_to_save)?;
 
     let products = excel::parse_excel(&p, &settings.columns)?;
 
@@ -81,9 +83,9 @@ fn load_excel(path: String, settings: AppSettings) -> Result<LoadResult, String>
     Ok(LoadResult {
         items,
         message: format!(
-            "{} ürün yüklendi ({} yeni, {} güncellendi). Sütunlar: başlık={}, barkod={}, stok={}, ad={}, fiyat={} (0=otomatik)",
+            "{} ürün yüklendi ({} yeni, {} güncellendi). Sütunlar: başlama={}, barkod={}, stok={}, ad={}, fiyat={} (0=otomatik)",
             total, inserted, updated,
-            cols.header_row, cols.barcode_col, cols.stock_col, cols.name_col, cols.price_col
+            cols.start_row, cols.barcode_col, cols.stock_col, cols.name_col, cols.price_col
         ),
     })
 }

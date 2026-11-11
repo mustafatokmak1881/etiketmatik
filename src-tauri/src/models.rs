@@ -35,8 +35,11 @@ pub struct PrintResult {
 /// None / 0 = otomatik tespit
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ColumnMapping {
-    /// Başlık satırı (1 tabanlı). 0 = otomatik tara
-    pub header_row: u32,
+    /// Veri başlama satırı (1 tabanlı). 0 = otomatik tara.
+    /// Bu satırdan itibaren ürün satırları okunur.
+    /// Sütun otomatik tespiti için bir önceki satır başlık kabul edilir.
+    #[serde(alias = "header_row")]
+    pub start_row: u32,
     /// Barkod sütunu (1 tabanlı). 0 = otomatik
     pub barcode_col: u32,
     /// Stok kodu sütunu (1 tabanlı). 0 = otomatik
@@ -50,7 +53,7 @@ pub struct ColumnMapping {
 impl Default for ColumnMapping {
     fn default() -> Self {
         Self {
-            header_row: 0,
+            start_row: 0,
             barcode_col: 0,
             stock_col: 0,
             name_col: 0,
@@ -64,6 +67,9 @@ pub struct AppSettings {
     pub columns: ColumnMapping,
     /// Etiket üzerindeki iş yeri / marka adı
     pub shop_name: String,
+    /// Son yüklenen Excel dosya yolu (Yenile için)
+    #[serde(default)]
+    pub last_excel_path: String,
 }
 
 impl Default for AppSettings {
@@ -71,6 +77,7 @@ impl Default for AppSettings {
         Self {
             columns: ColumnMapping::default(),
             shop_name: "Kuruyemiş Atölyesi".to_string(),
+            last_excel_path: String::new(),
         }
     }
 }

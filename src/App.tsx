@@ -20,7 +20,7 @@ interface LoadResult {
 }
 
 interface ColumnMapping {
-  header_row: number;
+  start_row: number;
   barcode_col: number;
   stock_col: number;
   name_col: number;
@@ -30,17 +30,19 @@ interface ColumnMapping {
 interface AppSettings {
   columns: ColumnMapping;
   shop_name: string;
+  last_excel_path: string;
 }
 
 const defaultSettings: AppSettings = {
   columns: {
-    header_row: 0,
+    start_row: 0,
     barcode_col: 0,
     stock_col: 0,
     name_col: 0,
     price_col: 0,
   },
   shop_name: "Kuruyemiş Atölyesi",
+  last_excel_path: "",
 };
 
 
@@ -226,8 +228,26 @@ function MainWindow() {
 
   const loadSettings = useCallback(async () => {
     try {
-      const s = await invoke<AppSettings>("get_settings");
-      setSettings(s);
+      const s = await invoke<any>("get_settings");
+      // Eski header_row alanını start_row'a taşı (geriye uyumluluk)
+      const cols = s.columns || {};
+      const start_row =
+        typeof cols.start_row === "number"
+          ? cols.start_row
+          : typeof cols.header_row === "number"
+            ? cols.header_row
+            : 0;
+      setSettings({
+        columns: {
+          start_row,
+          barcode_col: cols.barcode_col ?? 0,
+          stock_col: cols.stock_col ?? 0,
+          name_col: cols.name_col ?? 0,
+          price_col: cols.price_col ?? 0,
+        },
+        shop_name: s.shop_name || defaultSettings.shop_name,
+        last_excel_path: s.last_excel_path || "",
+      });
       setSettingsDirty(false);
     } catch {
       setSettings(defaultSettings);
@@ -268,9 +288,35 @@ function MainWindow() {
       setSettingsDirty(false);
       showMsg(res.message, "ok");
       await refreshStats();
+      await loadSettings();
     } catch (e) {
       showMsg(String(e), "err");
       setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    const path = (settings.last_excel_path || "").trim();
+    if (!path) {
+      showMsg("Önce bir Excel dosyası yükleyin.", "err");
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await invoke<LoadResult>("load_excel", {
+        path,
+        settings,
+      });
+      setItems(res.items);
+      setSelectAll(true);
+      setSettingsDirty(false);
+      showMsg(res.message, "ok");
+      await refreshStats();
+      await loadSettings();
+    } catch (e) {
+      showMsg(String(e), "err");
     } finally {
       setLoading(false);
     }
@@ -287,11 +333,17 @@ function MainWindow() {
   };
 
   const updateCol = (key: keyof ColumnMapping, value: number) => {
-    setSettings((prev) => ({
-      ...prev,
-      columns: { ...prev.columns, [key]: value },
-    }));
-    setSettingsDirty(true);
+    setSettings((prev) => {
+      const next = {
+        ...prev,
+        columns: { ...prev.columns, [key]: value },
+      };
+      // Otomatik SQLite kaydı
+      invoke<string>("save_settings", { settings: next })
+        .then(() => setSettingsDirty(false))
+        .catch(() => setSettingsDirty(true));
+      return next;
+    });
   };
 
   const toggleItem = (idx: number) => {
@@ -401,6 +453,14 @@ function MainWindow() {
           Excel Yükle
         </button>
         <button
+          onClick={handleRefresh}
+          disabled={loading || !(settings.last_excel_path || "").trim()}
+          title={settings.last_excel_path || "Önce Excel yükleyin"}
+          className="px-4 py-1.5 bg-sky-700 text-white text-sm rounded-full hover:bg-sky-800 disabled:opacity-50"
+        >
+          Yenile
+        </button>
+        <button
           onClick={handlePrint}
           disabled={loading || selectedCount === 0}
           className="px-4 py-1.5 bg-emerald-700 text-white text-sm rounded-full hover:bg-emerald-800 disabled:opacity-50"
@@ -435,25 +495,25 @@ function MainWindow() {
             <p className="text-xs text-amber-800/80 mb-3 leading-relaxed">
               Numaralar <strong>1’den başlar</strong> (Excel’de A=1, B=2, C=3…).
               <br />
-              <strong>Başlık satırı</strong>: sütun isimlerinin olduğu satır (genelde 1).
-              Veri bir sonraki satırdan okunur.
+              <strong>Başlama satırı</strong>: ürün verilerinin başladığı satır (başlık satırı değil).
+              Örn. başlık 4. satırdaysa veri genelde 5’ten başlar → buraya 5 yazın.
               <br />
               <strong>0</strong> = otomatik bul. Elle yazdığın sütun numarası birebir kullanılır.
               <br />
-              Ayarları değiştirdikten sonra <strong>Excel Yükle</strong> ile dosyayı tekrar seç —
-              etiketler ancak o zaman yeni eşlemeye göre oluşur.
+              Ayarlar değişince otomatik kaydedilir. <strong>Yenile</strong> ile mevcut Excel
+              yeni ayarlarla yeniden okunur.
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-3">
               <label className="text-xs text-stone-700">
-                Başlık satırı
+                Başlama satırı
                 <input
                   type="number"
                   min={0}
                   className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
-                  value={settings.columns.header_row}
+                  value={settings.columns.start_row}
                   onChange={(e) =>
-                    updateCol("header_row", parseInt(e.target.value) || 0)
+                    updateCol("start_row", parseInt(e.target.value) || 0)
                   }
                 />
               </label>
@@ -494,7 +554,7 @@ function MainWindow() {
                 />
               </label>
               <label className="text-xs text-stone-700">
-                Fiyat sütunu
+                Fiyat (TL) sütunu
                 <input
                   type="number"
                   min={0}
@@ -512,8 +572,14 @@ function MainWindow() {
                   className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
                   value={settings.shop_name}
                   onChange={(e) => {
-                    setSettings((p) => ({ ...p, shop_name: e.target.value }));
-                    setSettingsDirty(true);
+                    const val = e.target.value;
+                    setSettings((p) => {
+                      const next = { ...p, shop_name: val };
+                      invoke<string>("save_settings", { settings: next })
+                        .then(() => setSettingsDirty(false))
+                        .catch(() => setSettingsDirty(true));
+                      return next;
+                    });
                   }}
                 />
               </label>
@@ -589,7 +655,7 @@ function MainWindow() {
                     <th className="px-3 py-2">Ürün Adı</th>
                     <th className="px-3 py-2">Barkod</th>
                     <th className="px-3 py-2">Stok</th>
-                    <th className="px-3 py-2 text-right">Fiyat</th>
+                    <th className="px-3 py-2 text-right">Fiyat (TL)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -616,7 +682,7 @@ function MainWindow() {
                         {item.stock_code || "—"}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums font-medium text-stone-900">
-                        {formatPrice(item.price)}
+                        {formatPrice(item.price)} TL
                       </td>
                     </tr>
                   ))}
