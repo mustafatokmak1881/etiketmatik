@@ -1,6 +1,6 @@
 [package]
 name = "etiketasistan"
-version = "0.1.0"
+version = "0.1.1"
 description = "EtiketAsistan - Esnaf için fiyat karşılaştırma ve termal fiş yazdırma"
 authors = ["EtiketAsistan"]
 edition = "2021"
