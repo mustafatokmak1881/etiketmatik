@@ -38,9 +38,8 @@ body {
 }
 
 /* ============================================================
-   ETİKET BOYUTU
-   Hedef: ~70 mm genişlik × ~40–45 mm yükseklik
-   80 mm termal kağıt (TSP100) için güvenli alan ~72 mm
+   ETİKET ~70×40 mm
+   İçerik: Ürün No · Barkod · Ürün Adı · Yeni Fiyat
    ============================================================ */
 
 .labels-sheet {
@@ -48,11 +47,10 @@ body {
 }
 
 .price-label {
-  /* Ekran önizleme: px ile yaklaşık mm */
-  width: 264px;          /* ~70 mm @ 96dpi */
-  min-height: 151px;     /* ~40 mm */
+  width: 264px;
+  min-height: 140px;
   box-sizing: border-box;
-  padding: 8px 10px;
+  padding: 10px 12px;
   background: #fff;
   border: 1px solid #d4d4d4;
   border-radius: 4px;
@@ -69,17 +67,14 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
-.label-status {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 1px 5px;
-  border: 1px solid #111;
-  border-radius: 2px;
+.label-urun-no {
+  font-size: 11px;
+  font-weight: 600;
+  color: #333;
   flex-shrink: 0;
 }
 
@@ -95,24 +90,25 @@ body {
 }
 
 .label-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 1.25;
-  max-height: 2.5em;
+  line-height: 1.3;
+  max-height: 2.6em;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  margin: 2px 0 6px;
+  margin: 4px 0 8px;
+  flex: 1;
 }
 
 .label-price {
-  font-size: 28px;
+  font-size: 30px;
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.02em;
   text-align: center;
-  margin: 4px 0;
+  margin-top: auto;
 }
 
 .label-currency {
@@ -120,19 +116,6 @@ body {
   font-weight: 600;
 }
 
-.label-old {
-  font-size: 11px;
-  color: #525252;
-  text-align: center;
-  margin-top: 2px;
-}
-
-.label-pct {
-  font-weight: 600;
-  color: #b91c1c;
-}
-
-/* ---------- YAZDIRMA ---------- */
 @media print {
   body {
     margin: 0 !important;
@@ -152,7 +135,6 @@ body {
   }
 
   .price-label {
-    /* Gerçek mm ölçüleri */
     width: 70mm;
     min-height: 40mm;
     max-width: 70mm;
@@ -165,9 +147,8 @@ body {
     break-inside: avoid;
   }
 
-  .label-status {
+  .label-urun-no {
     font-size: 8pt;
-    padding: 0.5mm 1.5mm;
   }
 
   .label-barcode {
@@ -175,21 +156,17 @@ body {
   }
 
   .label-name {
-    font-size: 10pt;
+    font-size: 11pt;
     max-height: none;
     -webkit-line-clamp: unset;
   }
 
   .label-price {
-    font-size: 22pt;
+    font-size: 24pt;
   }
 
   .label-currency {
-    font-size: 11pt;
-  }
-
-  .label-old {
-    font-size: 8pt;
+    font-size: 12pt;
   }
 
   @page {

@@ -116,49 +116,21 @@ function PrintWindow() {
       {/* Etiket listesi */}
       <div className="labels-sheet flex-1 p-3 flex flex-col items-center gap-3">
         {items.map((item, idx) => {
-          const statusShort =
-            item.status === "Zamlı"
-              ? "ZAM"
-              : item.status === "İndirim"
-              ? "İNDİRİM"
-              : item.status === "Yeni Ürün"
-              ? "YENİ"
-              : "";
-
-          let pctText = "";
-          if (item.old_price != null && item.old_price !== 0) {
-            const pct = ((item.new_price - item.old_price) / item.old_price) * 100;
-            pctText = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
-          }
+          const urunNo = item.stock_code?.trim() || String(idx + 1);
 
           return (
             <div key={`${item.barcode}-${idx}`} className="price-label">
-              {/* Üst satır: durum + barkod */}
               <div className="label-top">
-                {statusShort ? (
-                  <span className="label-status">{statusShort}</span>
-                ) : (
-                  <span />
-                )}
+                <span className="label-urun-no">No: {urunNo}</span>
                 <span className="label-barcode">{item.barcode}</span>
               </div>
 
-              {/* Ürün adı */}
               <div className="label-name">{item.name}</div>
 
-              {/* Büyük fiyat */}
               <div className="label-price">
                 {item.new_price.toFixed(2)}
                 <span className="label-currency"> TL</span>
               </div>
-
-              {/* Eski fiyat (varsa) */}
-              {item.old_price != null && (
-                <div className="label-old">
-                  Eski: {item.old_price.toFixed(2)} TL
-                  {pctText && <span className="label-pct"> ({pctText})</span>}
-                </div>
-              )}
             </div>
           );
         })}
