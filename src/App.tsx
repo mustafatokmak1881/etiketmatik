@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emit, listen } from "@tauri-apps/api/event";
-import JsBarcode from "jsbarcode";
+import { QRCode } from "./qrcode.js";
 
 interface ChangeItem {
   barcode: string;
@@ -30,36 +30,42 @@ interface CompareResult {
 }
 
 
-/* Barkod bileşeni – taranabilir CODE128 */
-function LabelBarcode({ value }: { value: string }) {
-  const ref = useRef<SVGSVGElement>(null);
+/* QR bileşeni – tamamen offline (datalog/qrcode-svg) */
+function LabelQR({ value }: { value: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!ref.current || !value.trim()) return;
+    const el = containerRef.current;
+    if (!el || !value.trim()) return;
+
+    // temizle
+    el.innerHTML = "";
+
     try {
-      JsBarcode(ref.current, value.trim(), {
-        format: "CODE128",
-        width: 1.2,
-        height: 28,
-        displayValue: true,
-        fontSize: 10,
-        textMargin: 1,
-        margin: 0,
-        background: "#ffffff",
-        lineColor: "#000000",
+      const svg = QRCode({
+        msg: value.trim(),
+        dim: 90,
+        pad: 2,
+        ecl: "M",
+        pal: ["#000000", "#ffffff"],
       });
-    } catch {
-      /* geçersiz barkod */
+      svg.setAttribute("class", "label-qr-svg");
+      svg.setAttribute("width", "70");
+      svg.setAttribute("height", "70");
+      el.appendChild(svg);
+    } catch (e) {
+      console.warn("QR oluşturulamadı:", e);
+      el.textContent = "QR?";
     }
   }, [value]);
 
   if (!value.trim()) return null;
-  return <svg ref={ref} className="label-barcode-svg" />;
+  return <div ref={containerRef} className="label-qr-wrap-inner" />;
 }
 
 /* ============================================================
-   PRINT WINDOW – gerçek etiket boyutu (HTML + CSS)
-   Standart: ~70x40 mm (80mm termal kağıda uygun)
+   PRINT WINDOW – resimdeki etiket tasarımına birebir yakın
+   Portrait ~40×85 mm, dikey ürün adı + büyük fiyat, QR, yerli üretim
    ============================================================ */
 function PrintWindow() {
   const [items, setItems] = useState<ChangeItem[]>([]);
@@ -111,6 +117,12 @@ function PrintWindow() {
     await getCurrentWindow().close();
   };
 
+  const today = new Date().toLocaleDateString("tr-TR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).replace(/\./g, "-");
+
   if (!ready) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white text-surface-700 text-sm">
@@ -124,7 +136,7 @@ function PrintWindow() {
       {/* Kontrol barı – yazdırmada gizlenir */}
       <div className="no-print sticky top-0 z-10 bg-white border-b border-surface-200 px-4 py-2 flex items-center justify-between gap-2 shadow-sm">
         <span className="text-sm font-medium text-surface-800">
-          Etiket Önizleme · {items.length} adet · ~70×40 mm
+          Etiket Önizleme · {items.length} adet · ~40×85 mm (dikey)
         </span>
         <div className="flex gap-2">
           <button
@@ -143,25 +155,44 @@ function PrintWindow() {
       </div>
 
       {/* Etiket listesi */}
-      <div className="labels-sheet flex-1 p-3 flex flex-col items-center gap-3">
+      <div className="labels-sheet flex-1 p-3 flex flex-col items-center gap-4">
         {items.map((item, idx) => {
-          const urunNo = item.stock_code?.trim() || String(idx + 1);
+          const urunNo = (item.stock_code?.trim() || item.barcode || String(idx + 1)).slice(0, 8);
+          const priceStr = item.new_price.toFixed(2).replace(".", ",");
+          const qrValue = item.barcode || item.name;
 
           return (
             <div key={`${item.barcode}-${idx}`} className="price-label">
-              <div className="label-top">
-                <span className="label-urun-no">No: {urunNo}</span>
+              {/* Sol sütun: kod, info, QR, yerli */}
+              <div className="label-left">
+                <div className="label-biz">ETİKET ASISTAN</div>
+                <div className="label-code-row">
+                  <span className="label-t">T</span>
+                  <span className="label-code">{urunNo}</span>
+                </div>
+                <div className="label-info">
+                  <div><span className="info-key">Üretim</span> : TÜRKİYE</div>
+                  <div><span className="info-key">Birim F. Değ</span> : {today}</div>
+                  <div><span className="info-key">Fiyat Değ</span> : {today}</div>
+                  <div className="info-kdv">KDV DAHİLDİR</div>
+                  <div><span className="info-key">Birim Fiyatı</span> : {priceStr} TL/AD</div>
+                </div>
+                <div className="label-qr-wrap">
+                  <LabelQR value={qrValue} />
+                </div>
+                <div className="label-yerli">
+                  <span className="yerli-icon">🏭</span>
+                  <span>YERLİ<br/>ÜRETİM</span>
+                </div>
               </div>
 
-              <div className="label-name">{item.name}</div>
-
-              <div className="label-barcode-wrap">
-                <LabelBarcode value={item.barcode} />
-              </div>
-
-              <div className="label-price">
-                {item.new_price.toFixed(2)}
-                <span className="label-currency"> TL</span>
+              {/* Sağ sütun: döndürülmüş ürün adı + büyük fiyat */}
+              <div className="label-right">
+                <div className="label-name-rot">{item.name.toUpperCase()}</div>
+                <div className="label-price-rot">
+                  <span className="price-num">{priceStr}</span>
+                  <span className="price-tl">TL</span>
+                </div>
               </div>
             </div>
           );
@@ -170,6 +201,7 @@ function PrintWindow() {
     </div>
   );
 }
+
 
 /* ============================================================
    MAIN WINDOW

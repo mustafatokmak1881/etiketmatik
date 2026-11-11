@@ -38,87 +38,178 @@ body {
 }
 
 /* ============================================================
-   BAKKAL ETİKETİ ~70×40 mm
-   Büyük ad + büyük fiyat, küçük barkod
+   BAKKAL ETİKETİ – Resimdeki tasarıma birebir yakın
+   Portrait ~40×85 mm, sol info+QR, sağ dikey ad+fiyat
    ============================================================ */
 
 .labels-sheet {
-  background: #f5f5f5;
+  background: #f0f0f0;
 }
 
 .price-label {
-  width: 264px;
-  min-height: 155px;
+  width: 160px;          /* ~42 mm */
+  height: 320px;         /* ~85 mm */
   box-sizing: border-box;
-  padding: 8px 10px;
   background: #fff;
-  border: 1px solid #d4d4d4;
-  border-radius: 4px;
+  border: 1px solid #222;
+  border-radius: 2px;
   display: flex;
-  flex-direction: column;
-  font-family: Inter, Roboto, system-ui, sans-serif;
+  flex-direction: row;
+  font-family: "Arial Narrow", Arial, Helvetica, sans-serif;
   color: #000;
   page-break-inside: avoid;
   break-inside: avoid;
-}
-
-.label-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2px;
-}
-
-.label-urun-no {
-  font-size: 12px;
-  font-weight: 700;
-  color: #222;
-}
-
-.label-name {
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1.2;
-  max-height: 2.4em;
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  margin: 4px 0 6px;
-  color: #000;
+  position: relative;
 }
 
-.label-barcode-wrap {
+/* Sol sütun */
+.label-left {
+  width: 58%;
+  padding: 6px 5px 4px 6px;
   display: flex;
+  flex-direction: column;
+  font-size: 8px;
+  line-height: 1.25;
+  border-right: 1px solid #ccc;
+}
+
+.label-biz {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+  color: #111;
+}
+
+.label-code-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.label-t {
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.label-code {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: "Courier New", monospace;
+  letter-spacing: 0.5px;
+}
+
+.label-info {
+  font-size: 7.5px;
+  line-height: 1.35;
+  margin-bottom: 4px;
+}
+
+.label-info .info-key {
+  font-weight: 600;
+}
+
+.label-info .info-kdv {
+  font-weight: 700;
+  margin: 1px 0;
+  font-size: 7.5px;
+}
+
+.label-qr-wrap {
+  margin: 4px 0 2px;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.label-qr-wrap-inner {
+  width: 62px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.label-qr-svg {
+  width: 62px;
+  height: 62px;
+  display: block;
+  shape-rendering: crispEdges;
+}
+
+.label-yerli {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 7px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-transform: uppercase;
+  border: 1.5px solid #000;
+  padding: 2px 3px;
+  border-radius: 2px;
+  width: fit-content;
+}
+
+.yerli-icon {
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* Sağ sütun – dikey yazı */
+.label-right {
+  width: 42%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
-  margin: 2px 0;
-  min-height: 28px;
+  background: #fff;
+  overflow: hidden;
 }
 
-.label-barcode-svg {
-  max-width: 85%;
-  height: auto;
-  transform: scale(0.85);
-  transform-origin: center;
-}
-
-.label-price {
-  font-size: 34px;
-  font-weight: 900;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
+.label-name-rot {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  line-height: 1.15;
   text-align: center;
-  margin-top: auto;
-  padding-top: 2px;
+  max-height: 55%;
+  overflow: hidden;
+  padding: 4px 0;
   color: #000;
 }
 
-.label-currency {
-  font-size: 15px;
-  font-weight: 800;
+.label-price-rot {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  line-height: 1;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
+.price-num {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -1px;
+}
+
+.price-tl {
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+/* Yazdırma stilleri */
 @media print {
   body {
     margin: 0 !important;
@@ -138,51 +229,67 @@ body {
   }
 
   .price-label {
-    width: 70mm;
-    min-height: 40mm;
-    max-width: 70mm;
-    margin: 0 auto 2.5mm auto;
-    padding: 1.5mm 2mm;
-    border: 0.3mm solid #000;
+    width: 40mm;
+    height: 85mm;
+    max-width: 40mm;
+    margin: 0 auto 3mm auto;
+    padding: 0;
+    border: 0.4mm solid #000;
     border-radius: 0;
     box-shadow: none;
     page-break-inside: avoid;
     break-inside: avoid;
   }
 
-  .label-urun-no {
-    font-size: 9pt;
-    font-weight: 700;
+  .label-left {
+    padding: 1.5mm 1.2mm 1mm 1.5mm;
+    font-size: 6.5pt;
   }
 
-  .label-name {
-    font-size: 13pt;
-    font-weight: 800;
-    max-height: none;
-    -webkit-line-clamp: unset;
+  .label-biz {
+    font-size: 7pt;
   }
 
-  .label-barcode-wrap {
-    min-height: 8mm;
+  .label-t {
+    font-size: 11pt;
   }
 
-  .label-barcode-svg {
-    max-width: 55mm;
-    transform: scale(0.8);
+  .label-code {
+    font-size: 8.5pt;
   }
 
-  .label-price {
-    font-size: 26pt;
-    font-weight: 900;
+  .label-info {
+    font-size: 6pt;
   }
 
-  .label-currency {
-    font-size: 12pt;
-    font-weight: 800;
+  .label-qr-wrap-inner {
+    width: 16mm;
+    height: 16mm;
+  }
+  .label-qr-svg {
+    width: 16mm;
+    height: 16mm;
+  }
+
+  .label-yerli {
+    font-size: 5.5pt;
+    padding: 0.6mm 1mm;
+  }
+
+  .label-name-rot {
+    font-size: 10pt;
+  }
+
+  .price-num {
+    font-size: 20pt;
+  }
+
+  .price-tl {
+    font-size: 10pt;
   }
 
   @page {
     size: auto;
-    margin: 4mm 5mm;
+    margin: 3mm 4mm;
   }
 }
