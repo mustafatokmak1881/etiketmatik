@@ -83,7 +83,7 @@ fn load_excel(path: String, settings: AppSettings) -> Result<LoadResult, String>
     Ok(LoadResult {
         items,
         message: format!(
-            "{} ürün yüklendi ({} yeni, {} güncellendi) · başlama satırı={} · sütunlar: barkod={}, stok={}, ad={}, fiyat={} (0=otomatik)",
+            "{} ürün yüklendi ({} yeni, {} güncellendi) · başlama={} · sütunlar barkod/stok/ad/fiyat = {}/{}/{}/{} (0=otomatik)",
             total, inserted, updated,
             cols.start_row, cols.barcode_col, cols.stock_col, cols.name_col, cols.price_col
         ),

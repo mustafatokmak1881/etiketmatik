@@ -501,9 +501,10 @@ function MainWindow() {
             <p className="text-xs text-amber-800/80 mb-3 leading-relaxed">
               Numaralar <strong>1’den başlar</strong> (Excel’de A=1, B=2, C=3…).
               <br />
-              <strong>Başlama satırı</strong>: ürün verilerinin başladığı satır (başlık satırı değil).
-              Örnek dosyada başlık 4. satırda, veri 5’ten başlar → <strong>5</strong> yazın.
-              0 = otomatik bul.
+              <strong>Başlama satırı</strong>: ürün verilerinin okunmaya başlanacağı satır.
+              Örnek dosyada başlık 4. satırda → buraya <strong>5</strong> yazın.
+              Değiştirdikten sonra <strong>Yenile</strong> ile Excel yeniden okunur.
+              0 = otomatik bul. Boş satırlar otomatik atlanır.
               <br />
               <strong>0</strong> = otomatik bul. Elle yazdığın sütun numarası birebir kullanılır.
               <br />

@@ -220,27 +220,8 @@ pub fn parse_excel(
                 all_rows.len()
             ));
         }
-        // Önce bir önceki satırı başlık adayı yap; skor düşükse yakındaki satırlarda en iyi başlığı ara
-        let mut hdr: Option<usize> = if data_idx > 0 { Some(data_idx - 1) } else { None };
-        if let Some(h) = hdr {
-            let sc = score_header_row(&all_rows[h]);
-            if sc < 10 {
-                // Zayıf başlık → data_idx öncesinde daha iyi bir başlık satırı ara
-                let mut best_idx = h;
-                let mut best_score = sc;
-                let from = data_idx.saturating_sub(8);
-                for i in from..data_idx {
-                    let score = score_header_row(&all_rows[i]);
-                    if score > best_score {
-                        best_score = score;
-                        best_idx = i;
-                    }
-                }
-                if best_score >= 10 {
-                    hdr = Some(best_idx);
-                }
-            }
-        }
+        // Kullanıcının verdiği değere göre: bir önceki satır = başlık
+        let hdr = if data_idx > 0 { Some(data_idx - 1) } else { None };
         (hdr, data_idx)
     } else if has_manual_cols {
         // Kullanıcı sütun numarası girdi → satır 1 başlık, veri 2'den
@@ -343,30 +324,25 @@ pub fn parse_excel(
     check_range("Fiyat", mapping.price_col, price_col)?;
 
     if name_col.is_none() {
-        return Err(
-            "Ürün adı sütunu bulunamadı. Ayarlar → Ürün adı sütununa 1, 2, 3... yazın (A=1, B=2).".into(),
-        );
+        return Err(format!(
+            "Ürün adı sütunu bulunamadı (başlama satırı={}). Ayarlar'dan ürün adı sütununu girin veya başlama satırını başlık satırının hemen altı yapın.",
+            mapping.start_row
+        ));
     }
     if price_col.is_none() {
-        return Err(
-            "Fiyat sütunu bulunamadı. Ayarlar → Fiyat sütununa 1, 2, 3... yazın (A=1, B=2).".into(),
-        );
+        return Err(format!(
+            "Fiyat sütunu bulunamadı (başlama satırı={}). Ayarlar'dan fiyat sütununu girin veya başlama satırını başlık satırının hemen altı yapın.",
+            mapping.start_row
+        ));
     }
-
-    // Kullanılan sütun özeti (1-tabanlı)
-    let used = format!(
-        "başlama satırı={}, barkod={}, stok={}, ad={}, fiyat={}",
-        data_start_idx + 1,
-        barcode_col.map(|i| i + 1).unwrap_or(0),
-        stock_col.map(|i| i + 1).unwrap_or(0),
-        name_col.map(|i| i + 1).unwrap_or(0),
-        price_col.map(|i| i + 1).unwrap_or(0),
-    );
 
     let mut products = Vec::new();
     let mut seen = HashMap::new();
+    let mut first_product_row: Option<usize> = None;
 
-    for row in all_rows.iter().skip(data_start_idx) {
+    for (offset, row) in all_rows.iter().skip(data_start_idx).enumerate() {
+        let row_1based = data_start_idx + offset + 1;
+
         let barcode = barcode_col
             .and_then(|i| row.get(i))
             .map(cell_to_string)
@@ -410,6 +386,10 @@ pub fn parse_excel(
         }
         seen.insert(key, true);
 
+        if first_product_row.is_none() {
+            first_product_row = Some(row_1based);
+        }
+
         products.push(Product {
             barcode,
             stock_code,
@@ -418,16 +398,23 @@ pub fn parse_excel(
         });
     }
 
+    let used = format!(
+        "başlama={}, ilk ürün satırı={}, barkod={}, stok={}, ad={}, fiyat={}",
+        data_start_idx + 1,
+        first_product_row.unwrap_or(0),
+        barcode_col.map(|i| i + 1).unwrap_or(0),
+        stock_col.map(|i| i + 1).unwrap_or(0),
+        name_col.map(|i| i + 1).unwrap_or(0),
+        price_col.map(|i| i + 1).unwrap_or(0),
+    );
+
     if products.is_empty() {
         return Err(format!(
-            "Hiç ürün okunamadı. Kullanılan eşleme: {}. Sütun numaralarını kontrol edin.",
+            "Hiç ürün okunamadı. Eşleme: {}. Sütun numaralarını veya başlama satırını kontrol edin.",
             used
         ));
     }
 
-    // used bilgisini stdout'a değil, çağıran mesaja taşımak için
-    // products ile birlikte dönmüyoruz; lib mesajında sütunları tekrar yazabilir.
     let _ = used;
     Ok(products)
 }
-
