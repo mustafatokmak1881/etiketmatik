@@ -6,41 +6,51 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emit, listen } from "@tauri-apps/api/event";
 import { QRCode } from "./qrcode.js";
 
-interface ChangeItem {
+interface LabelItem {
   barcode: string;
   stock_code: string | null;
   name: string;
-  old_price: number | null;
-  new_price: number;
-  status: string;
+  price: number;
   selected: boolean;
 }
 
-interface ImportResult {
-  imported: number;
-  updated: number;
+interface LoadResult {
+  items: LabelItem[];
   message: string;
 }
 
-interface CompareResult {
-  items: ChangeItem[];
-  total_changed: number;
-  total_new: number;
-  message: string;
+interface ColumnMapping {
+  header_row: number;
+  barcode_col: number;
+  stock_col: number;
+  name_col: number;
+  price_col: number;
 }
 
+interface AppSettings {
+  columns: ColumnMapping;
+  shop_name: string;
+}
 
-/* QR bileşeni – tamamen offline (datalog/qrcode-svg) */
+const defaultSettings: AppSettings = {
+  columns: {
+    header_row: 0,
+    barcode_col: 0,
+    stock_col: 0,
+    name_col: 0,
+    price_col: 0,
+  },
+  shop_name: "Kuruyemiş Atölyesi",
+};
+
+/* QR bileşeni – tamamen offline */
 function LabelQR({ value }: { value: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !value.trim()) return;
-
-    // temizle
     el.innerHTML = "";
-
     try {
       const svg = QRCode({
         msg: value.trim(),
@@ -64,11 +74,11 @@ function LabelQR({ value }: { value: string }) {
 }
 
 /* ============================================================
-   PRINT WINDOW – resimdeki etiket tasarımına birebir yakın
-   Portrait ~40×85 mm, dikey ürün adı + büyük fiyat, QR, yerli üretim
+   PRINT WINDOW – butik etiket
    ============================================================ */
 function PrintWindow() {
-  const [items, setItems] = useState<ChangeItem[]>([]);
+  const [items, setItems] = useState<LabelItem[]>([]);
+  const [shopName, setShopName] = useState("Kuruyemiş Atölyesi");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -78,28 +88,40 @@ function PrintWindow() {
       try {
         const raw = localStorage.getItem("etiketasistan-print-items");
         if (raw) {
-          const parsed = JSON.parse(raw) as ChangeItem[];
+          const parsed = JSON.parse(raw) as LabelItem[];
           if (Array.isArray(parsed) && parsed.length > 0) {
             setItems(parsed);
             setReady(true);
           }
         }
+        const sn = localStorage.getItem("etiketasistan-shop-name");
+        if (sn) setShopName(sn);
       } catch {
         /* ignore */
       }
 
-      unlisten = await listen<ChangeItem[]>("print-items", (event) => {
-        setItems(event.payload);
-        setReady(true);
-        try {
-          localStorage.setItem(
-            "etiketasistan-print-items",
-            JSON.stringify(event.payload)
-          );
-        } catch {
-          /* ignore */
+      unlisten = await listen<{ items: LabelItem[]; shopName?: string }>(
+        "print-items",
+        (event) => {
+          setItems(event.payload.items);
+          if (event.payload.shopName) setShopName(event.payload.shopName);
+          setReady(true);
+          try {
+            localStorage.setItem(
+              "etiketasistan-print-items",
+              JSON.stringify(event.payload.items)
+            );
+            if (event.payload.shopName) {
+              localStorage.setItem(
+                "etiketasistan-shop-name",
+                event.payload.shopName
+              );
+            }
+          } catch {
+            /* ignore */
+          }
         }
-      });
+      );
 
       await emit("print-window-ready");
     })();
@@ -109,11 +131,7 @@ function PrintWindow() {
     };
   }, []);
 
-
-  const handlePrint = () => {
-    window.print();
-  };
-
+  const handlePrint = () => window.print();
   const handleClose = async () => {
     await getCurrentWindow().close();
   };
@@ -128,7 +146,6 @@ function PrintWindow() {
 
   return (
     <div className="min-h-screen bg-[#faf8f5] flex flex-col">
-      {/* Kontrol barı – yazdırmada gizlenir */}
       <div className="no-print sticky top-0 z-10 bg-white border-b border-stone-200 px-4 py-2.5 flex items-center justify-between gap-2 shadow-sm">
         <span className="text-sm font-medium text-stone-700 tracking-wide">
           Butik Etiket Önizleme · {items.length} adet
@@ -149,30 +166,20 @@ function PrintWindow() {
         </div>
       </div>
 
-      {/* Etiket listesi */}
       <div className="labels-sheet flex-1 p-5 flex flex-col items-center gap-5">
         {items.map((item, idx) => {
-          const priceStr = item.new_price.toFixed(2).replace(".", ",");
+          const priceStr = item.price.toFixed(2).replace(".", ",");
           const qrValue = item.barcode || item.name;
 
           return (
             <div key={`${item.barcode}-${idx}`} className="price-label">
-              {/* Üst şerit / marka */}
-              <div className="label-brand">Kuruyemiş Atölyesi</div>
-
-              {/* Ürün adı – büyük ve zarif */}
+              <div className="label-brand">{shopName}</div>
               <div className="label-name">{item.name}</div>
-
-              {/* İnce ayırıcı */}
               <div className="label-divider" />
-
-              {/* Fiyat – çok büyük */}
               <div className="label-price">
                 <span className="price-amount">{priceStr}</span>
                 <span className="price-currency">₺</span>
               </div>
-
-              {/* Alt: küçük QR */}
               <div className="label-bottom">
                 <LabelQR value={qrValue} />
               </div>
@@ -184,17 +191,19 @@ function PrintWindow() {
   );
 }
 
-
 /* ============================================================
    MAIN WINDOW
    ============================================================ */
 function MainWindow() {
   const [productCount, setProductCount] = useState(0);
-  const [items, setItems] = useState<ChangeItem[]>([]);
+  const [items, setItems] = useState<LabelItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusType, setStatusType] = useState<"ok" | "err" | "info">("info");
   const [selectAll, setSelectAll] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [settingsDirty, setSettingsDirty] = useState(false);
 
   const refreshStats = useCallback(async () => {
     try {
@@ -205,55 +214,69 @@ function MainWindow() {
     }
   }, []);
 
+  const loadSettings = useCallback(async () => {
+    try {
+      const s = await invoke<AppSettings>("get_settings");
+      setSettings(s);
+      setSettingsDirty(false);
+    } catch {
+      setSettings(defaultSettings);
+    }
+  }, []);
+
   useEffect(() => {
     refreshStats();
-  }, [refreshStats]);
+    loadSettings();
+  }, [refreshStats, loadSettings]);
 
   const showMsg = (msg: string, type: "ok" | "err" | "info" = "info") => {
     setStatusMsg(msg);
     setStatusType(type);
-    setTimeout(() => setStatusMsg(null), 6000);
-  };
-
-  const pickExcel = async (): Promise<string | null> => {
-    const selected = await open({
-      multiple: false,
-      filters: [{ name: "Excel", extensions: ["xlsx", "xls"] }],
-    });
-    if (selected && typeof selected === "string") return selected;
-    return null;
-  };
-
-  const handleImportBaseline = async () => {
-    const path = await pickExcel();
-    if (!path) return;
-    setLoading(true);
-    try {
-      const res = await invoke<ImportResult>("import_baseline", { path });
-      showMsg(res.message, "ok");
-      await refreshStats();
-    } catch (e) {
-      showMsg(String(e), "err");
-    } finally {
-      setLoading(false);
+    if (type !== "err") {
+      setTimeout(() => setStatusMsg(null), 4000);
     }
   };
 
-  const handleCompare = async () => {
-    const path = await pickExcel();
-    if (!path) return;
-    setLoading(true);
+  const handleLoadExcel = async () => {
     try {
-      const res = await invoke<CompareResult>("compare_with_new_list", { path });
+      const selected = await open({
+        multiple: false,
+        filters: [
+          { name: "Excel", extensions: ["xlsx", "xls", "xlsb", "ods", "csv"] },
+        ],
+      });
+      if (!selected || Array.isArray(selected)) return;
+
+      setLoading(true);
+      const res = await invoke<LoadResult>("load_excel", { path: selected });
       setItems(res.items);
       setSelectAll(true);
       showMsg(res.message, "ok");
+      await refreshStats();
     } catch (e) {
       showMsg(String(e), "err");
       setItems([]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSaveSettings = async () => {
+    try {
+      const msg = await invoke<string>("save_settings", { settings });
+      setSettingsDirty(false);
+      showMsg(msg, "ok");
+    } catch (e) {
+      showMsg(String(e), "err");
+    }
+  };
+
+  const updateCol = (key: keyof ColumnMapping, value: number) => {
+    setSettings((prev) => ({
+      ...prev,
+      columns: { ...prev.columns, [key]: value },
+    }));
+    setSettingsDirty(true);
   };
 
   const toggleItem = (idx: number) => {
@@ -280,11 +303,15 @@ function MainWindow() {
         "etiketasistan-print-items",
         JSON.stringify(selected)
       );
+      localStorage.setItem("etiketasistan-shop-name", settings.shop_name);
 
       const existing = await WebviewWindow.getByLabel("print");
       if (existing) {
         await existing.setFocus();
-        await emit("print-items", selected);
+        await emit("print-items", {
+          items: selected,
+          shopName: settings.shop_name,
+        });
         return;
       }
 
@@ -304,7 +331,10 @@ function MainWindow() {
 
       printWin.once("tauri://created", async () => {
         setTimeout(async () => {
-          await emit("print-items", selected);
+          await emit("print-items", {
+            items: selected,
+            shopName: settings.shop_name,
+          });
         }, 300);
       });
 
@@ -331,93 +361,203 @@ function MainWindow() {
   const selectedCount = items.filter((i) => i.selected).length;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="bg-white border-b border-surface-200 px-5 py-3 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col bg-stone-50">
+      <header className="bg-white border-b border-stone-200 px-5 py-3 flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-surface-900">
+          <h1 className="text-lg font-semibold tracking-tight text-stone-900">
             EtiketAsistan
           </h1>
-          <p className="text-xs text-surface-700">
-            Fiyat karşılaştırma & etiket yazdırma
+          <p className="text-xs text-stone-500">
+            Excel’den etiket · Butik kuruyemiş
           </p>
         </div>
         <div className="text-right text-sm">
-          <span className="text-surface-700">Veritabanı: </span>
-          <span className="font-medium">{productCount} ürün</span>
+          <span className="text-stone-500">Veritabanı: </span>
+          <span className="font-medium text-stone-800">{productCount} ürün</span>
         </div>
       </header>
 
-      <div className="bg-white border-b border-surface-200 px-5 py-2.5 flex flex-wrap gap-2 items-center">
+      <div className="bg-white border-b border-stone-200 px-5 py-2.5 flex flex-wrap gap-2 items-center">
         <button
-          onClick={handleImportBaseline}
+          onClick={handleLoadExcel}
           disabled={loading}
-          className="px-3 py-1.5 bg-surface-800 text-white text-sm rounded hover:bg-surface-900 disabled:opacity-50"
+          className="px-4 py-1.5 bg-stone-800 text-white text-sm rounded-full hover:bg-stone-900 disabled:opacity-50"
         >
-          1. Eski Listeyi Yükle
-        </button>
-        <button
-          onClick={handleCompare}
-          disabled={loading}
-          className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 disabled:opacity-50"
-        >
-          2. Yeni Listeyi Karşılaştır
+          Excel Yükle
         </button>
         <button
           onClick={handlePrint}
           disabled={loading || selectedCount === 0}
-          className="px-3 py-1.5 bg-emerald-600 text-white text-sm rounded hover:bg-emerald-700 disabled:opacity-50"
+          className="px-4 py-1.5 bg-emerald-700 text-white text-sm rounded-full hover:bg-emerald-800 disabled:opacity-50"
         >
           Etiket Yazdır ({selectedCount})
         </button>
         <button
+          onClick={() => setShowSettings((v) => !v)}
+          className={`px-3 py-1.5 text-sm rounded-full border ${
+            showSettings
+              ? "bg-amber-50 border-amber-300 text-amber-900"
+              : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50"
+          }`}
+        >
+          Ayarlar
+        </button>
+        <button
           onClick={handleClearDb}
           disabled={loading}
-          className="px-3 py-1.5 bg-surface-200 text-surface-800 text-sm rounded hover:bg-surface-300 ml-auto"
+          className="px-3 py-1.5 bg-stone-100 text-stone-600 text-sm rounded-full hover:bg-stone-200 ml-auto"
         >
           DB Temizle
         </button>
       </div>
 
+      {showSettings && (
+        <div className="bg-amber-50/80 border-b border-amber-200 px-5 py-4">
+          <div className="max-w-3xl">
+            <h2 className="text-sm font-semibold text-amber-900 mb-1">
+              Excel sütun ayarları
+            </h2>
+            <p className="text-xs text-amber-800/80 mb-3">
+              Sütun numaraları <strong>1’den başlar</strong>. 0 bırakırsan otomatik
+              bulunur. Her toptancının Excel’i farklı olduğu için buradan hızlıca
+              ayarla — kayıt SQLite’da kalır.
+            </p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mb-3">
+              <label className="text-xs text-stone-700">
+                Başlık satırı
+                <input
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
+                  value={settings.columns.header_row}
+                  onChange={(e) =>
+                    updateCol("header_row", parseInt(e.target.value) || 0)
+                  }
+                />
+              </label>
+              <label className="text-xs text-stone-700">
+                Barkod sütunu
+                <input
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
+                  value={settings.columns.barcode_col}
+                  onChange={(e) =>
+                    updateCol("barcode_col", parseInt(e.target.value) || 0)
+                  }
+                />
+              </label>
+              <label className="text-xs text-stone-700">
+                Stok kodu sütunu
+                <input
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
+                  value={settings.columns.stock_col}
+                  onChange={(e) =>
+                    updateCol("stock_col", parseInt(e.target.value) || 0)
+                  }
+                />
+              </label>
+              <label className="text-xs text-stone-700">
+                Ürün adı sütunu
+                <input
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
+                  value={settings.columns.name_col}
+                  onChange={(e) =>
+                    updateCol("name_col", parseInt(e.target.value) || 0)
+                  }
+                />
+              </label>
+              <label className="text-xs text-stone-700">
+                Fiyat sütunu
+                <input
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
+                  value={settings.columns.price_col}
+                  onChange={(e) =>
+                    updateCol("price_col", parseInt(e.target.value) || 0)
+                  }
+                />
+              </label>
+              <label className="text-xs text-stone-700 col-span-2 sm:col-span-1">
+                İş yeri adı (etiket)
+                <input
+                  type="text"
+                  className="mt-1 w-full rounded border border-stone-300 px-2 py-1.5 text-sm"
+                  value={settings.shop_name}
+                  onChange={(e) => {
+                    setSettings((p) => ({ ...p, shop_name: e.target.value }));
+                    setSettingsDirty(true);
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleSaveSettings}
+                disabled={!settingsDirty}
+                className="px-4 py-1.5 bg-amber-700 text-white text-sm rounded-full hover:bg-amber-800 disabled:opacity-40"
+              >
+                Ayarları Kaydet
+              </button>
+              {settingsDirty && (
+                <span className="text-xs text-amber-700">Kaydedilmemiş değişiklik var</span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {statusMsg && (
         <div
-          className={`px-5 py-2 text-sm border-b ${
+          className={`px-5 py-2 text-sm ${
             statusType === "ok"
-              ? "bg-green-50 text-green-800 border-green-200"
+              ? "bg-emerald-50 text-emerald-800 border-b border-emerald-100"
               : statusType === "err"
-              ? "bg-red-50 text-red-800 border-red-200"
-              : "bg-blue-50 text-blue-800 border-blue-200"
+              ? "bg-red-50 text-red-800 border-b border-red-100"
+              : "bg-sky-50 text-sky-800 border-b border-sky-100"
           }`}
         >
           {statusMsg}
         </div>
       )}
 
-      <main className="flex-1 overflow-auto p-4">
+      <main className="flex-1 p-4 overflow-auto">
         {loading && (
-          <div className="text-center text-sm text-surface-700 py-8">
+          <div className="text-center text-stone-500 py-12 text-sm">
             İşleniyor...
           </div>
         )}
 
         {!loading && items.length === 0 && (
-          <div className="text-center text-surface-700 py-16 max-w-md mx-auto">
-            <p className="font-medium mb-2">Başlamak için:</p>
-            <ol className="text-sm text-left list-decimal list-inside space-y-1">
-              <li>Önce mevcut (eski) fiyat listenizi Excel olarak yükleyin.</li>
-              <li>Sonra tedarikçinin yeni sirkü Excel&apos;ini yükleyin.</li>
-              <li>Değişen ve yeni ürünler tabloda listelenir.</li>
-              <li>İstemediğiniz satırların işaretini kaldırıp etiket yazdırın.</li>
+          <div className="max-w-md mx-auto mt-16 text-center text-stone-600 text-sm leading-relaxed">
+            <p className="font-medium text-stone-800 mb-2">Başlamak için</p>
+            <ol className="text-left list-decimal list-inside space-y-1.5">
+              <li>Gerekirse <strong>Ayarlar</strong>’dan sütun numaralarını gir.</li>
+              <li>
+                <strong>Excel Yükle</strong> ile toptancı listesini seç.
+              </li>
+              <li>İstemediğin satırların işaretini kaldır.</li>
+              <li>
+                <strong>Etiket Yazdır</strong> ile butik etiketleri al.
+              </li>
             </ol>
           </div>
         )}
 
         {!loading && items.length > 0 && (
-          <div className="bg-white border border-surface-200 rounded overflow-hidden">
+          <div className="bg-white border border-stone-200 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full table-compact">
-                <thead className="bg-surface-100 border-b border-surface-200">
+              <table className="w-full table-compact text-left">
+                <thead className="bg-stone-50 border-b border-stone-200 text-xs text-stone-500 uppercase tracking-wide">
                   <tr>
-                    <th className="w-10 text-left">
+                    <th className="w-10 px-3 py-2">
                       <input
                         type="checkbox"
                         checked={selectAll}
@@ -425,32 +565,19 @@ function MainWindow() {
                         className="rounded"
                       />
                     </th>
-                    <th className="text-left font-semibold text-surface-800">
-                      Ürün Adı
-                    </th>
-                    <th className="text-left font-semibold text-surface-800">
-                      Barkod
-                    </th>
-                    <th className="text-right font-semibold text-surface-800">
-                      Eski Fiyat
-                    </th>
-                    <th className="text-right font-semibold text-surface-800">
-                      Yeni Fiyat
-                    </th>
-                    <th className="text-center font-semibold text-surface-800">
-                      Durum
-                    </th>
+                    <th className="px-3 py-2">Ürün Adı</th>
+                    <th className="px-3 py-2">Barkod</th>
+                    <th className="px-3 py-2">Stok</th>
+                    <th className="px-3 py-2 text-right">Fiyat</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((item, idx) => (
                     <tr
                       key={`${item.barcode}-${idx}`}
-                      className={`border-b border-surface-100 ${
-                        item.selected ? "bg-white" : "bg-surface-50 opacity-60"
-                      }`}
+                      className="border-b border-stone-100 hover:bg-stone-50/80"
                     >
-                      <td>
+                      <td className="px-3 py-2">
                         <input
                           type="checkbox"
                           checked={item.selected}
@@ -458,56 +585,38 @@ function MainWindow() {
                           className="rounded"
                         />
                       </td>
-                      <td className="font-medium text-surface-900 max-w-xs truncate">
+                      <td className="px-3 py-2 font-medium text-stone-900 max-w-xs truncate">
                         {item.name}
                       </td>
-                      <td className="font-mono text-xs text-surface-700">
-                        {item.barcode}
+                      <td className="px-3 py-2 font-mono text-xs text-stone-600">
+                        {item.barcode || "—"}
                       </td>
-                      <td className="text-right tabular-nums">
-                        {item.old_price != null
-                          ? item.old_price.toFixed(2)
-                          : "—"}
+                      <td className="px-3 py-2 text-xs text-stone-600">
+                        {item.stock_code || "—"}
                       </td>
-                      <td className="text-right tabular-nums font-medium">
-                        {item.new_price.toFixed(2)}
-                      </td>
-                      <td className="text-center">
-                        <span
-                          className={`badge ${
-                            item.status === "Zamlı"
-                              ? "badge-zam"
-                              : item.status === "İndirim"
-                              ? "badge-indirim"
-                              : "badge-yeni"
-                          }`}
-                        >
-                          {item.status}
-                        </span>
+                      <td className="px-3 py-2 text-right tabular-nums font-medium text-stone-900">
+                        {item.price.toFixed(2)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="px-3 py-2 bg-surface-50 border-t border-surface-200 text-xs text-surface-700">
+            <div className="px-3 py-2 bg-stone-50 border-t border-stone-200 text-xs text-stone-500">
               Toplam {items.length} satır · {selectedCount} seçili
             </div>
           </div>
         )}
       </main>
 
-      <footer className="border-t border-surface-200 bg-white px-5 py-2 text-xs text-surface-700 flex justify-between">
-        <span>HTML etiket · ~70×40 mm · Sistem yazdırma · Yerel SQLite</span>
-        <span>v0.1.0</span>
+      <footer className="border-t border-stone-200 bg-white px-5 py-2 text-xs text-stone-500 flex justify-between">
+        <span>HTML etiket · SQLite ayarlar · Yerel</span>
+        <span>v0.2.0</span>
       </footer>
     </div>
   );
 }
 
-/* ============================================================
-   ROOT
-   ============================================================ */
 function App() {
   const [label, setLabel] = useState<string | null>(null);
 
@@ -515,14 +624,8 @@ function App() {
     setLabel(getCurrentWindow().label);
   }, []);
 
-  if (label === null) {
-    return null;
-  }
-
-  if (label === "print") {
-    return <PrintWindow />;
-  }
-
+  if (label === null) return null;
+  if (label === "print") return <PrintWindow />;
   return <MainWindow />;
 }
 

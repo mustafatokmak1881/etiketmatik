@@ -1,9 +1,9 @@
-use crate::models::ChangeItem;
+use crate::models::LabelItem;
 use chrono::Local;
 
 /// Builds a clean ESC/POS receipt for Star TSP100 (and compatible) printers.
 /// Uses Windows-1254 (Turkish) code page — most reliable on Star TSP100 RAW.
-pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
+pub fn build_price_change_receipt(items: &[LabelItem]) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::with_capacity(2048);
 
     // ESC @ Initialize
@@ -23,7 +23,7 @@ pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
 
     // Normal size
     buf.extend_from_slice(&[0x1D, 0x21, 0x00]);
-    push_text(&mut buf, "Fiyat Degisim ve Guncelleme Fisi");
+    push_text(&mut buf, "Urun Fiyat Listesi");
     buf.push(0x0A);
 
     // Left align
@@ -42,13 +42,7 @@ pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
     buf.push(0x0A);
 
     for (idx, item) in items.iter().enumerate() {
-        let status_label = match item.status.as_str() {
-            "Zamlı" => "[ZAM]",
-            "İndirim" => "[INDIRIM]",
-            "Yeni Ürün" => "[YENI]",
-            _ => "[DEG]",
-        };
-        push_text(&mut buf, &format!("{}. {}", idx + 1, status_label));
+        push_text(&mut buf, &format!("{}.", idx + 1));
         buf.push(0x0A);
 
         let name = if item.name.chars().count() > 30 {
@@ -63,22 +57,7 @@ pub fn build_price_change_receipt(items: &[ChangeItem]) -> Vec<u8> {
         push_text(&mut buf, &format!("Barkod: {}", item.barcode));
         buf.push(0x0A);
 
-        match item.old_price {
-            Some(old) => {
-                let diff = item.new_price - old;
-                let pct = if old != 0.0 { (diff / old) * 100.0 } else { 0.0 };
-                push_text(
-                    &mut buf,
-                    &format!(
-                        "Eski: {:.2}  Yeni: {:.2}  ({:+.1}%)",
-                        old, item.new_price, pct
-                    ),
-                );
-            }
-            None => {
-                push_text(&mut buf, &format!("Yeni Fiyat: {:.2} TL", item.new_price));
-            }
-        }
+        push_text(&mut buf, &format!("Fiyat: {:.2} TL", item.price));
         buf.push(0x0A);
         push_text(&mut buf, "--------------------------------");
         buf.push(0x0A);

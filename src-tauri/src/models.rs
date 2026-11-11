@@ -8,29 +8,19 @@ pub struct Product {
     pub price: f64,
 }
 
+/// Etiket listesinde gösterilen satır
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChangeItem {
+pub struct LabelItem {
     pub barcode: String,
     pub stock_code: Option<String>,
     pub name: String,
-    pub old_price: Option<f64>,
-    pub new_price: f64,
-    pub status: String, // "Zamlı", "İndirim", "Yeni Ürün"
+    pub price: f64,
     pub selected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ImportResult {
-    pub imported: usize,
-    pub updated: usize,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CompareResult {
-    pub items: Vec<ChangeItem>,
-    pub total_changed: usize,
-    pub total_new: usize,
+pub struct LoadResult {
+    pub items: Vec<LabelItem>,
     pub message: String,
 }
 
@@ -39,4 +29,48 @@ pub struct PrintResult {
     pub success: bool,
     pub message: String,
     pub printed_count: usize,
+}
+
+/// Excel sütun eşlemesi – 1 tabanlı indeks (kullanıcı için).
+/// None / 0 = otomatik tespit
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ColumnMapping {
+    /// Başlık satırı (1 tabanlı). 0 = otomatik tara
+    pub header_row: u32,
+    /// Barkod sütunu (1 tabanlı). 0 = otomatik
+    pub barcode_col: u32,
+    /// Stok kodu sütunu (1 tabanlı). 0 = otomatik
+    pub stock_col: u32,
+    /// Ürün adı sütunu (1 tabanlı). 0 = otomatik
+    pub name_col: u32,
+    /// Fiyat sütunu (1 tabanlı). 0 = otomatik
+    pub price_col: u32,
+}
+
+impl Default for ColumnMapping {
+    fn default() -> Self {
+        Self {
+            header_row: 0,
+            barcode_col: 0,
+            stock_col: 0,
+            name_col: 0,
+            price_col: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppSettings {
+    pub columns: ColumnMapping,
+    /// Etiket üzerindeki iş yeri / marka adı
+    pub shop_name: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            columns: ColumnMapping::default(),
+            shop_name: "Kuruyemiş Atölyesi".to_string(),
+        }
+    }
 }

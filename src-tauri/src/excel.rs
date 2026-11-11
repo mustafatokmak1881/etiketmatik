@@ -176,87 +176,118 @@ fn score_header_row(row: &[Data]) -> i32 {
     score
 }
 
+
 /// Parse an Excel file into a list of Product.
-/// Flexible header detection: scans first ~30 rows to find the real header row.
-pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
+/// `mapping` ile sabit sütun indeksleri verilebilir (1-tabanlı).
+/// 0 olan alanlar otomatik tespit edilir.
+pub fn parse_excel(
+    path: &Path,
+    mapping: &crate::models::ColumnMapping,
+) -> Result<Vec<Product>, String> {
     let mut workbook: Sheets<_> =
         open_workbook_auto(path).map_err(|e| format!("Excel açılamadı: {}", e))?;
 
     let sheet_names = workbook.sheet_names().to_vec();
     if sheet_names.is_empty() {
-        return Err("Excel dosyasında sayfa bulunamadı".into());
+        return Err("Excel dosyasında sayfa bulunamadı.".into());
     }
 
     let range = workbook
         .worksheet_range(&sheet_names[0])
         .map_err(|e| format!("Sayfa okunamadı: {}", e))?;
 
-    let all_rows: Vec<_> = range.rows().collect();
+    let all_rows: Vec<Vec<Data>> = range.rows().map(|r| r.to_vec()).collect();
     if all_rows.is_empty() {
-        return Err("Excel boş görünüyor".into());
+        return Err("Excel boş görünüyor.".into());
     }
 
-    let mut best_idx = 0usize;
-    let mut best_score = -1i32;
-    let scan_limit = all_rows.len().min(30);
-
-    for i in 0..scan_limit {
-        let score = score_header_row(all_rows[i]);
-        if score > best_score {
-            best_score = score;
-            best_idx = i;
+    // ── Başlık satırı ──
+    let best_idx: usize = if mapping.header_row > 0 {
+        let idx = (mapping.header_row as usize).saturating_sub(1);
+        if idx >= all_rows.len() {
+            return Err(format!(
+                "Başlık satırı {} dosyada yok (toplam {} satır).",
+                mapping.header_row,
+                all_rows.len()
+            ));
         }
-    }
+        idx
+    } else {
+        let mut best_idx = 0usize;
+        let mut best_score = -1i32;
+        let scan_limit = all_rows.len().min(30);
+        for i in 0..scan_limit {
+            let score = score_header_row(&all_rows[i]);
+            if score > best_score {
+                best_score = score;
+                best_idx = i;
+            }
+        }
+        if best_score < 6 {
+            // fiyat+isim yeterli olabilir
+            // devam et, aşağıda sütun kontrolü yapılacak
+        }
+        best_idx
+    };
 
-    if best_score < 10 {
-        return Err(
-            "Barkod veya Stok Kodu sütunu bulunamadı. Lütfen Excel başlıklarını kontrol edin."
-                .into(),
-        );
-    }
-
-    let header_row = all_rows[best_idx];
+    let header_row = &all_rows[best_idx];
     let headers: Vec<String> = header_row.iter().map(cell_to_string).collect();
 
-    let barcode_col = find_column(
-        &headers,
-        &[
-            "barkod", "barcode", "ean", "ean13", "gtin", "barkodno", "barkodnumarasi",
-        ],
-    );
-    let stock_col = find_column(
-        &headers,
-        &[
-            "stokkodu", "stokkod", "stok", "kod", "stockcode", "stock", "urunkodu", "sku",
-            "kodu",
-        ],
-    );
-    let name_col = find_column(
-        &headers,
-        &[
-            "urunadi", "urun", "ad", "name", "product", "aciklama", "malzeme", "tanim",
-        ],
-    );
-    let price_col = find_column(
-        &headers,
-        &[
-            "tavsiyeedilenperakende", "perakende", "satisfiyati", "satis", "retail",
-            "birimalisfiyati", "alisfiyati", "alis", "birimfiyat", "fiyat", "price",
-            "tutar", "unitprice", "yenifiyat", "fiyati",
-        ],
-    );
+    // ── Sütun indeksleri (0-tabanlı) ──
+    let to_idx = |one_based: u32| -> Option<usize> {
+        if one_based == 0 {
+            None
+        } else {
+            Some((one_based as usize).saturating_sub(1))
+        }
+    };
 
-    if barcode_col.is_none() && stock_col.is_none() {
+    let barcode_col = to_idx(mapping.barcode_col).or_else(|| {
+        find_column(
+            &headers,
+            &[
+                "barkod", "barcode", "ean", "ean13", "gtin", "barkodno", "barkodnumarasi",
+            ],
+        )
+    });
+
+    let stock_col = to_idx(mapping.stock_col).or_else(|| {
+        find_column(
+            &headers,
+            &[
+                "stokkodu", "stokkod", "stok", "kod", "stockcode", "stock", "urunkodu", "sku",
+                "kodu",
+            ],
+        )
+    });
+
+    let name_col = to_idx(mapping.name_col).or_else(|| {
+        find_column(
+            &headers,
+            &[
+                "urunadi", "urun", "ad", "name", "product", "aciklama", "malzeme", "tanim",
+            ],
+        )
+    });
+
+    let price_col = to_idx(mapping.price_col).or_else(|| {
+        find_column(
+            &headers,
+            &[
+                "tavsiyeedilenperakende", "perakende", "satisfiyati", "satis", "retail",
+                "birimalisfiyati", "alisfiyati", "alis", "birimfiyat", "fiyat", "price",
+                "tutar", "unitprice", "yenifiyat", "fiyati",
+            ],
+        )
+    });
+
+    if name_col.is_none() {
         return Err(
-            "Barkod veya Stok Kodu sütunu bulunamadı. Lütfen Excel başlıklarını kontrol edin."
-                .into(),
+            "Ürün adı sütunu bulunamadı. Ayarlardan sütun numarasını girin.".into(),
         );
     }
-    if name_col.is_none() {
-        return Err("Ürün adı sütunu bulunamadı.".into());
-    }
     if price_col.is_none() {
-        return Err("Fiyat sütunu bulunamadı.".into());
+        return Err("Fiyat sütunu bulunamadı. Ayarlardan sütun numarasını girin.".into());
     }
 
     let mut products = Vec::new();
@@ -282,41 +313,43 @@ pub fn parse_excel(path: &Path) -> Result<Vec<Product>, String> {
             .trim()
             .to_string();
 
+        if name.is_empty() {
+            continue;
+        }
+
         let price = price_col
             .and_then(|i| row.get(i))
             .and_then(cell_to_f64)
             .unwrap_or(0.0);
 
-        let key = if !barcode.is_empty() {
-            barcode.clone()
-        } else if let Some(ref sc) = stock_code {
-            sc.clone()
-        } else {
-            continue;
-        };
-
-        if name.is_empty() || price <= 0.0 {
+        if price <= 0.0 {
             continue;
         }
 
-        seen.insert(
-            key.clone(),
-            Product {
-                barcode: if barcode.is_empty() {
-                    key.clone()
-                } else {
-                    barcode
-                },
-                stock_code,
-                name,
-                price,
-            },
+        // Tekrarlayan barkodları atla
+        let key = if !barcode.is_empty() {
+            barcode.clone()
+        } else {
+            format!("N:{}", name)
+        };
+        if seen.contains_key(&key) {
+            continue;
+        }
+        seen.insert(key, true);
+
+        products.push(Product {
+            barcode,
+            stock_code,
+            name,
+            price,
+        });
+    }
+
+    if products.is_empty() {
+        return Err(
+            "Hiç ürün okunamadı. Sütun ayarlarını ve Excel içeriğini kontrol edin.".into(),
         );
     }
 
-    products.extend(seen.into_values());
-    if products.is_empty() {
-        return Err("Geçerli ürün satırı bulunamadı.".into());
-    }
     Ok(products)
 }
