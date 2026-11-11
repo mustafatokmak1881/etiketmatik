@@ -39,11 +39,11 @@ function LabelBarcode({ value }: { value: string }) {
     try {
       JsBarcode(ref.current, value.trim(), {
         format: "CODE128",
-        width: 1.4,
-        height: 40,
+        width: 1.2,
+        height: 28,
         displayValue: true,
-        fontSize: 12,
-        textMargin: 2,
+        fontSize: 10,
+        textMargin: 1,
         margin: 0,
         background: "#ffffff",
         lineColor: "#000000",

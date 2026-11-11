@@ -38,8 +38,8 @@ body {
 }
 
 /* ============================================================
-   ETİKET ~70×45 mm
-   No · Ad · Barkod (görsel) · Fiyat
+   BAKKAL ETİKETİ ~70×40 mm
+   Büyük ad + büyük fiyat, küçük barkod
    ============================================================ */
 
 .labels-sheet {
@@ -48,16 +48,16 @@ body {
 
 .price-label {
   width: 264px;
-  min-height: 170px;
+  min-height: 155px;
   box-sizing: border-box;
-  padding: 10px 12px;
+  padding: 8px 10px;
   background: #fff;
   border: 1px solid #d4d4d4;
   border-radius: 4px;
   display: flex;
   flex-direction: column;
   font-family: Inter, Roboto, system-ui, sans-serif;
-  color: #111;
+  color: #000;
   page-break-inside: avoid;
   break-inside: avoid;
 }
@@ -66,53 +66,57 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .label-urun-no {
-  font-size: 11px;
-  font-weight: 600;
-  color: #333;
+  font-size: 12px;
+  font-weight: 700;
+  color: #222;
 }
 
 .label-name {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
-  max-height: 2.5em;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  max-height: 2.4em;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  margin: 2px 0 6px;
+  margin: 4px 0 6px;
+  color: #000;
 }
 
 .label-barcode-wrap {
   display: flex;
   justify-content: center;
   align-items: center;
-  margin: 4px 0;
-  min-height: 48px;
+  margin: 2px 0;
+  min-height: 28px;
 }
 
 .label-barcode-svg {
-  max-width: 100%;
+  max-width: 85%;
   height: auto;
+  transform: scale(0.85);
+  transform-origin: center;
 }
 
 .label-price {
-  font-size: 28px;
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   text-align: center;
   margin-top: auto;
-  padding-top: 4px;
+  padding-top: 2px;
+  color: #000;
 }
 
 .label-currency {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 800;
 }
 
 @media print {
@@ -135,10 +139,10 @@ body {
 
   .price-label {
     width: 70mm;
-    min-height: 45mm;
+    min-height: 40mm;
     max-width: 70mm;
-    margin: 0 auto 3mm auto;
-    padding: 2mm 2.5mm;
+    margin: 0 auto 2.5mm auto;
+    padding: 1.5mm 2mm;
     border: 0.3mm solid #000;
     border-radius: 0;
     box-shadow: none;
@@ -147,29 +151,34 @@ body {
   }
 
   .label-urun-no {
-    font-size: 8pt;
+    font-size: 9pt;
+    font-weight: 700;
   }
 
   .label-name {
-    font-size: 10pt;
+    font-size: 13pt;
+    font-weight: 800;
     max-height: none;
     -webkit-line-clamp: unset;
   }
 
   .label-barcode-wrap {
-    min-height: 12mm;
+    min-height: 8mm;
   }
 
   .label-barcode-svg {
-    max-width: 64mm;
+    max-width: 55mm;
+    transform: scale(0.8);
   }
 
   .label-price {
-    font-size: 22pt;
+    font-size: 26pt;
+    font-weight: 900;
   }
 
   .label-currency {
-    font-size: 11pt;
+    font-size: 12pt;
+    font-weight: 800;
   }
 
   @page {
