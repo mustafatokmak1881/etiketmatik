@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emit, listen } from "@tauri-apps/api/event";
 import { QRCode } from "./qrcode.js";
+import { Barcode } from "./barcode.js";
 
 /* ── Types ─────────────────────────────────────────────────── */
 
@@ -170,6 +171,36 @@ function LabelQR({ value }: { value: string }) {
   return <div ref={containerRef} className="label-qr-wrap-inner" />;
 }
 
+/* Code 128 barkod bileşeni – tamamen offline, tarayıcı okuyabilir */
+function LabelBarcode({ value }: { value: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !value.trim()) return;
+    el.innerHTML = "";
+    try {
+      const svg = Barcode({
+        msg: value.trim(),
+        height: 36,
+        moduleWidth: 1.35,
+        fg: "#000000",
+        bg: "#ffffff",
+      });
+      if (svg) {
+        svg.setAttribute("class", "label-barcode-svg");
+        el.appendChild(svg);
+      }
+    } catch (e) {
+      console.warn("Barkod oluşturulamadı:", e);
+      el.textContent = "|||";
+    }
+  }, [value]);
+
+  if (!value.trim()) return null;
+  return <div ref={containerRef} className="label-barcode-wrap" />;
+}
+
 /* ============================================================
    PRINT WINDOW – butik etiket
    ============================================================ */
@@ -213,14 +244,19 @@ function PrintWindow() {
             <span className="price-amount">{formatPrice(item.price)}</span>
             <span className="price-currency">TL</span>
           </div>
+          {item.barcode ? (
+            <div className="label-barcode-area">
+              <LabelBarcode value={item.barcode} />
+              <div className="label-barcode-text">{item.barcode}</div>
+            </div>
+          ) : null}
           <div className="label-footer">
             <div className="label-meta">
-              {item.barcode ? (
-                <div className="label-barcode">{item.barcode}</div>
-              ) : null}
               {item.stock_code ? (
                 <div className="label-stock">{item.stock_code}</div>
-              ) : null}
+              ) : (
+                <div className="label-stock">&nbsp;</div>
+              )}
             </div>
             {item.barcode ? (
               <div className="label-qr-wrap-inner">
