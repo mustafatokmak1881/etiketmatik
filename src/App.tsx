@@ -157,8 +157,8 @@ function LabelQR({ value }: { value: string }) {
         pal: ["#000000", "#ffffff"],
       });
       svg.setAttribute("class", "label-qr-svg");
-      svg.setAttribute("width", "70");
-      svg.setAttribute("height", "70");
+      svg.setAttribute("width", "52");
+      svg.setAttribute("height", "52");
       el.appendChild(svg);
     } catch (e) {
       console.warn("QR oluşturulamadı:", e);
@@ -185,7 +185,7 @@ function PrintWindow() {
         setItems(event.payload.items);
         setShopName(event.payload.shopName || "Kuruyemiş Atölyesi");
         setReady(true);
-        setTimeout(() => window.print(), 400);
+        setTimeout(() => window.print(), 500);
       }
     );
     emit("print-window-ready", {});
@@ -203,29 +203,30 @@ function PrintWindow() {
   }
 
   return (
-    <div className="print-root">
+    <div className="labels-sheet">
       {items.map((item, idx) => (
-        <div key={`${item.barcode}-${idx}`} className="label-card">
-          <div className="label-shop">{shopName}</div>
+        <div key={`${item.barcode}-${idx}`} className="price-label">
+          <div className="label-brand">{shopName}</div>
           <div className="label-name">{item.name}</div>
-          <div className="label-price-row">
-            <span className="label-price">{formatPrice(item.price)}</span>
-            <span className="label-currency">TL</span>
+          <div className="label-divider" />
+          <div className="label-price">
+            <span className="price-amount">{formatPrice(item.price)}</span>
+            <span className="price-currency">TL</span>
           </div>
-          <div className="label-bottom">
+          <div className="label-footer">
             <div className="label-meta">
-              {item.barcode && (
+              {item.barcode ? (
                 <div className="label-barcode">{item.barcode}</div>
-              )}
-              {item.stock_code && (
-                <div className="label-stock">Stok: {item.stock_code}</div>
-              )}
+              ) : null}
+              {item.stock_code ? (
+                <div className="label-stock">{item.stock_code}</div>
+              ) : null}
             </div>
-            {item.barcode && (
-              <div className="label-qr-wrap">
+            {item.barcode ? (
+              <div className="label-qr-wrap-inner">
                 <LabelQR value={item.barcode} />
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       ))}
