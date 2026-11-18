@@ -395,6 +395,12 @@ pub fn parse_excel(
             stock_code,
             name,
             price,
+            unit: "adet".to_string(),
+            stock_qty: 0.0,
+            critical_stock: 0.0,
+            updated_at: None,
+            last_counted_at: None,
+            last_counted_by: None,
         });
     }
 
