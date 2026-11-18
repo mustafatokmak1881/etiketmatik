@@ -204,24 +204,44 @@ function LabelBarcode({ value }: { value: string }) {
 /* ============================================================
    PRINT WINDOW – butik etiket
    ============================================================ */
+// Aynı print webview ömrü boyunca sadece bir kez yazdır (StrictMode çift mount dahil)
+let printWindowDidPrint = false;
+
 function PrintWindow() {
   const [items, setItems] = useState<LabelItem[]>([]);
   const [shopName, setShopName] = useState("Kuruyemiş Atölyesi");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const unlisten = listen<{ items: LabelItem[]; shopName: string }>(
-      "print-data",
-      (event) => {
-        setItems(event.payload.items);
-        setShopName(event.payload.shopName || "Kuruyemiş Atölyesi");
-        setReady(true);
-        setTimeout(() => window.print(), 500);
+    let cancelled = false;
+    let unlistenFn: (() => void) | null = null;
+
+    (async () => {
+      // Önce dinleyiciyi kur, sonra ready gönder (yarış önlenir)
+      unlistenFn = await listen<{ items: LabelItem[]; shopName: string }>(
+        "print-data",
+        (event) => {
+          if (cancelled) return;
+          setItems(event.payload.items);
+          setShopName(event.payload.shopName || "Kuruyemiş Atölyesi");
+          setReady(true);
+          // Aynı pencere ömründe sadece bir kez window.print()
+          if (!printWindowDidPrint) {
+            printWindowDidPrint = true;
+            setTimeout(() => {
+              if (!cancelled) window.print();
+            }, 400);
+          }
+        }
+      );
+      if (!cancelled) {
+        await emit("print-window-ready", {});
       }
-    );
-    emit("print-window-ready", {});
+    })();
+
     return () => {
-      unlisten.then((f) => f());
+      cancelled = true;
+      if (unlistenFn) unlistenFn();
     };
   }, []);
 
@@ -600,21 +620,42 @@ function MainWindow() {
     } catch {
       /* ignore */
     }
+
+    // Önceki dinleyici birikmesin diye her açılışta temiz dinleyici
+    let readyUnlisten: (() => void) | null = null;
+    const payload = {
+      items: selected,
+      shopName: settings.shop_name,
+    };
+
+    readyUnlisten = await listen("print-window-ready", async () => {
+      // Her ready'de data gönder (StrictMode remount'u da yakalar).
+      // PrintWindow tarafında printWindowDidPrint ile sadece 1 kez yazdırılır.
+      await emit("print-data", payload);
+    });
+
     const win = new WebviewWindow("print", {
       url: "index.html",
       title: "Etiket Önizleme",
       width: 420,
       height: 640,
     });
-    await listen("print-window-ready", async () => {
-      await emit("print-data", {
-        items: selected,
-        shopName: settings.shop_name,
-      });
-    });
+
+    const cleanup = () => {
+      if (readyUnlisten) {
+        readyUnlisten();
+        readyUnlisten = null;
+      }
+    };
+
     win.once("tauri://error", (e) => {
+      cleanup();
       setStatus("Yazdırma penceresi açılamadı: " + String(e));
     });
+    // Pencere kapanınca dinleyiciyi kaldır (birikme olmasın)
+    win.once("tauri://destroyed", () => cleanup());
+    // Emniyet: 30 sn sonra da temizle
+    setTimeout(cleanup, 30000);
   };
 
   const printRaw = async () => {
