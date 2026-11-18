@@ -87,10 +87,10 @@ body {
 .label-brand {
   font-family: Inter, system-ui, sans-serif;
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
+  font-weight: 800;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #a08b74;
+  color: #57534e;
   margin-bottom: 8px;
   text-align: center;
   width: 100%;
@@ -99,11 +99,11 @@ body {
 .label-name {
   font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   font-style: italic;
   line-height: 1.2;
   text-align: center;
-  color: #1c1917;
+  color: #0c0a09;
   max-height: 2.5em;
   overflow: hidden;
   display: -webkit-box;
@@ -134,10 +134,10 @@ body {
 .price-amount {
   font-family: "Cormorant Garamond", "Playfair Display", Georgia, serif;
   font-size: 40px;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1;
   letter-spacing: -0.02em;
-  color: #0c0a09;
+  color: #000000;
 }
 
 .price-currency {
@@ -235,10 +235,10 @@ body {
 
 .label-barcode-text {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 9px;
-  font-weight: 500;
-  color: #44403c;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  font-weight: 700;
+  color: #1c1917;
+  letter-spacing: 0.06em;
   margin-top: 2px;
   text-align: center;
 }
@@ -287,36 +287,42 @@ body {
   }
 
   .label-brand {
-    font-size: 6.5pt;
-    letter-spacing: 0.16em;
+    font-size: 7pt;
+    font-weight: 800 !important;
+    letter-spacing: 0.14em;
     margin-bottom: 1.2mm;
-    color: #444 !important;
+    color: #000 !important;
   }
 
   .label-name {
-    font-size: 12pt;
-    font-weight: 700;
-    font-style: italic;
+    font-size: 13pt;
+    font-weight: 800 !important;
+    font-style: normal; /* italik termalde inceliyor, düz kalın daha net */
     max-height: none;
     -webkit-line-clamp: 2;
     margin: 0;
     color: #000 !important;
+    -webkit-text-stroke: 0.15pt #000;
   }
 
   .label-divider {
-    width: 10mm;
+    width: 12mm;
+    height: 0.4mm;
     margin: 1.5mm 0 1.5mm;
-    background: #666 !important;
+    background: #000 !important;
   }
 
   .price-amount {
-    font-size: 22pt;
+    font-size: 24pt;
+    font-weight: 900 !important;
     color: #000 !important;
+    -webkit-text-stroke: 0.2pt #000;
   }
 
   .price-currency {
-    font-size: 11pt;
-    color: #333 !important;
+    font-size: 12pt;
+    font-weight: 700 !important;
+    color: #000 !important;
     top: 0;
   }
 
@@ -339,26 +345,29 @@ body {
   }
 
   .label-barcode-text {
-    font-size: 6.5pt;
-    margin-top: 0.4mm;
-    letter-spacing: 0.06em;
-    color: #111 !important;
+    font-size: 7.5pt;
+    font-weight: 700 !important;
+    margin-top: 0.5mm;
+    letter-spacing: 0.05em;
+    color: #000 !important;
   }
 
   .label-footer {
-    border-top: 0.25mm solid #999;
+    border-top: 0.35mm solid #000;
     padding-top: 1mm;
     gap: 2mm;
   }
 
   .label-barcode {
-    font-size: 7pt;
-    color: #222 !important;
+    font-size: 7.5pt;
+    font-weight: 700 !important;
+    color: #000 !important;
   }
 
   .label-stock {
-    font-size: 6.5pt;
-    color: #555 !important;
+    font-size: 7pt;
+    font-weight: 700 !important;
+    color: #000 !important;
   }
 
   .label-qr-wrap-inner,
