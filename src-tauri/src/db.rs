@@ -21,24 +21,21 @@ pub struct Database {
 impl Database {
     pub fn new() -> SqliteResult<Self> {
         let conn = Connection::open(&*DB_PATH)?;
+
+        // 1) Temel tablolar (eski şemayla uyumlu; yeni kolonlar ALTER ile eklenir)
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA synchronous=NORMAL;
+
              CREATE TABLE IF NOT EXISTS products (
                 barcode TEXT PRIMARY KEY NOT NULL,
                 stock_code TEXT,
                 name TEXT NOT NULL,
                 price REAL NOT NULL,
-                unit TEXT NOT NULL DEFAULT 'adet',
-                stock_qty REAL NOT NULL DEFAULT 0,
-                critical_stock REAL NOT NULL DEFAULT 0,
-                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-                last_counted_at TEXT,
-                last_counted_by TEXT
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
              CREATE INDEX IF NOT EXISTS idx_stock_code ON products(stock_code);
              CREATE INDEX IF NOT EXISTS idx_name ON products(name);
-             CREATE INDEX IF NOT EXISTS idx_stock_qty ON products(stock_qty);
 
              CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY NOT NULL,
@@ -67,7 +64,7 @@ impl Database {
              CREATE INDEX IF NOT EXISTS idx_count_items_barcode ON stock_count_items(barcode);",
         )?;
 
-        // Mevcut eski şemadan soft migration (her ALTER ayrı; kolon varsa hata yutulur)
+        // 2) Soft migration: eksik kolonları tek tek ekle
         for sql in [
             "ALTER TABLE products ADD COLUMN unit TEXT NOT NULL DEFAULT 'adet'",
             "ALTER TABLE products ADD COLUMN stock_qty REAL NOT NULL DEFAULT 0",
@@ -77,6 +74,12 @@ impl Database {
         ] {
             let _ = conn.execute(sql, []);
         }
+
+        // 3) Yeni kolonlara bağlı indeksler (kolonlar eklendikten sonra)
+        let _ = conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_stock_qty ON products(stock_qty)",
+            [],
+        );
 
         Ok(Self {
             conn: Mutex::new(conn),
